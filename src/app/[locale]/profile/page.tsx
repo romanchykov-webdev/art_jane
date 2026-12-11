@@ -1,20 +1,27 @@
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { redirect } from '@/i18n/navigation';
+import { type Locale } from 'next-intl';
 import { headers as getHeaders } from 'next/headers';
-import { redirect } from 'next/navigation';
 
 import { LogoGoHome } from '@/components/shared/logo-go-home';
 import { ProfileHeader } from '@/components/shared/profile/profile-header';
 import { ProfileTabs } from '@/components/shared/profile/profile-tabs';
 
-export default async function ProfilePage() {
+export default async function ProfilePage({
+    params,
+}: {
+    params: Promise<{ locale: Locale }>;
+}) {
+    const { locale } = await params;
+
     // 1. Проверка сессии на сервере
     const session = await auth.api.getSession({
         headers: await getHeaders(),
     });
 
     if (!session?.user) {
-        redirect('/');
+        return redirect({ href: '/', locale });
     }
 
     // 2. Запрашиваем пользователя + достаем orders
@@ -34,7 +41,7 @@ export default async function ProfilePage() {
         },
     });
 
-    if (!userData) redirect('/');
+    if (!userData) return redirect({ href: '/', locale });
 
     const orders = userData.orders;
 

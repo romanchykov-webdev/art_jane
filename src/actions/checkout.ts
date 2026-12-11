@@ -1,6 +1,7 @@
 'use server';
 
 import { ProductStatus } from '@/generated/prisma';
+import { getPathname } from '@/i18n/navigation';
 import { auth } from '@/lib/auth';
 import { acquireCheckoutLock, releaseCheckoutLock } from '@/lib/checkout-lock';
 import { releaseOrder } from '@/lib/orders';
@@ -10,6 +11,7 @@ import {
     customerInfoSchema,
     type CustomerInfo,
 } from '@/lib/validations/checkout';
+import { getLocale } from 'next-intl/server';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import Stripe from 'stripe';
@@ -31,6 +33,11 @@ class TransactionError extends Error {
 }
 
 const DB_RESERVATION_MINUTES = 40;
+
+// revalidatePath работает по структуре файлов, а не по адресу в браузере:
+// после переноса под [locale] путь '/checkout' молча перестал бы обновлять
+// страницу. Шаблон с 'page' обновляет оформление на всех языках.
+const CHECKOUT_ROUTE = '/[locale]/checkout';
 const STRIPE_SESSION_MINUTES = 32;
 
 type TxResult = {
@@ -128,7 +135,7 @@ export async function createCheckoutSession(
             const serverProductIds = cartItems.map(item => item.productId);
 
             if (!serverProductIds.length) {
-                revalidatePath('/checkout');
+                revalidatePath(CHECKOUT_ROUTE, 'page');
                 return {
                     ok: false,
                     code: 'EMPTY_CART',
@@ -140,7 +147,7 @@ export async function createCheckoutSession(
             const serverSorted = [...serverProductIds].sort().join(',');
 
             if (expectedSorted !== serverSorted) {
-                revalidatePath('/checkout');
+                revalidatePath(CHECKOUT_ROUTE, 'page');
                 return {
                     ok: false,
                     code: 'CART_CHANGED',
@@ -263,7 +270,7 @@ export async function createCheckoutSession(
                         txError.code === 'CART_CHANGED' ||
                         txError.code === 'PRODUCT_UNAVAILABLE'
                     ) {
-                        revalidatePath('/checkout');
+                        revalidatePath(CHECKOUT_ROUTE, 'page');
                     }
                     return {
                         ok: false,
@@ -278,6 +285,16 @@ export async function createCheckoutSession(
             }
 
             // --- ФАЗА STRIPE ---
+            // Язык покупателя — в адресах возврата, иначе после оплаты он
+            // вернулся бы на язык по умолчанию. `{CHECKOUT_SESSION_ID}` Stripe
+            // подставляет сам, поэтому параметры дописаны строкой, без
+            // кодирования фигурных скобок.
+            const locale = await getLocale();
+            const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+            const successPath = getPathname({
+                href: '/checkout/success',
+                locale,
+            });
             const stripeExpiresAt = Math.floor(
                 (Date.now() + STRIPE_SESSION_MINUTES * 60 * 1000) / 1000
             );
@@ -299,8 +316,8 @@ export async function createCheckoutSession(
                             },
                         })),
                         metadata: { orderId: transactionResult.orderId },
-                        success_url: `${process.env.NEXT_PUBLIC_APP_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-                        cancel_url: `${process.env.NEXT_PUBLIC_APP_URL}/api/checkout/cancel?session_id={CHECKOUT_SESSION_ID}`,
+                        success_url: `${appUrl}${successPath}?session_id={CHECKOUT_SESSION_ID}`,
+                        cancel_url: `${appUrl}/api/checkout/cancel?session_id={CHECKOUT_SESSION_ID}&locale=${locale}`,
                     },
                     {
                         idempotencyKey: `order_${transactionResult.orderId}`,

@@ -13,8 +13,8 @@ import { cn } from '@/lib/utils';
 import { useCheckoutStore } from '@/store/checkout';
 import { type CheckoutErrorCode } from '@/types/checkout';
 import { AlertCircle, AlertTriangle } from 'lucide-react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { Link } from '@/i18n/navigation';
+import { useRouter } from '@/i18n/navigation';
 import { useEffect, useRef, useTransition, type ReactNode } from 'react';
 import { AuthDialog } from '../auth/auth-dialog';
 

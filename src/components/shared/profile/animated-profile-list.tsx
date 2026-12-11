@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 
 import { useShopStoreApi } from '@/components/shop-store-provider';
 import { StoreProduct } from '@/types/product';
-import Link from 'next/link';
+import { Link } from '@/i18n/navigation';
 import { useCallback } from 'react';
 import { CheckoutButton } from '../sheets/checkout-button';
 import { ProfileItemCard } from './profile-item-card';

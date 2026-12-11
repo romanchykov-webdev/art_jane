@@ -8,7 +8,8 @@ import { useShopStore } from '@/components/shop-store-provider';
 import { useHasMounted } from '@/hooks/use-has-mounted';
 import { CountBadge } from './count-badge';
 
-import { usePathname } from 'next/navigation';
+// Адрес без языка: `/checkout`, а не `/ru/checkout`
+import { usePathname } from '@/i18n/navigation';
 
 export function MobileFabs() {
     const pathname = usePathname();

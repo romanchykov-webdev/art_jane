@@ -2,9 +2,14 @@
 
 import { motion } from 'framer-motion';
 import { HomeIcon } from 'lucide-react';
-import Link from 'next/link';
+import { Link } from '@/i18n/navigation';
 
-export default function NotFound() {
+/**
+ * Страница 404 в дизайне сайта. Общая для `[locale]/not-found.tsx` (адрес с
+ * языком, но такой страницы нет) и `global-not-found.tsx` (адрес, не
+ * прошедший через proxy, или незнакомый язык).
+ */
+export function NotFoundView() {
     return (
         <div className="min-h-[80vh] flex flex-col items-center justify-center px-4 text-center">
             <div className="flex flex-col items-center">

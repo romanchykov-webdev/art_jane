@@ -1,7 +1,7 @@
 import { OrderStatus } from '@/generated/prisma';
 import { formatPrice } from '@/lib/utils';
 import Image from 'next/image';
-import Link from 'next/link';
+import { Link } from '@/i18n/navigation';
 import { memo } from 'react';
 
 interface OrderCardProps {

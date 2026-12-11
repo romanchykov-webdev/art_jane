@@ -1,7 +1,10 @@
+import { getPathname } from '@/i18n/navigation';
+import { routing } from '@/i18n/routing';
 import { auth } from '@/lib/auth';
 import { releaseOrder } from '@/lib/orders';
 import { prisma } from '@/lib/prisma';
 import { stripe } from '@/lib/stripe';
+import { hasLocale } from 'next-intl';
 import { headers } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -12,8 +15,17 @@ export async function GET(req: NextRequest) {
     const searchParams = req.nextUrl.searchParams;
     const sessionId = searchParams.get('session_id');
 
-    // Базовый URL для финального редиректа на UI
-    const cancelPageUrl = new URL('/checkout/cancel', req.url);
+    // Базовый URL для финального редиректа на UI — на языке покупателя:
+    // createCheckoutSession кладёт его в cancel_url. Нет или незнакомый —
+    // язык по умолчанию.
+    const requestedLocale = searchParams.get('locale');
+    const locale = hasLocale(routing.locales, requestedLocale)
+        ? requestedLocale
+        : routing.defaultLocale;
+    const cancelPageUrl = new URL(
+        getPathname({ href: '/checkout/cancel', locale }),
+        req.url
+    );
 
     if (!sessionId) {
         return NextResponse.redirect(cancelPageUrl);

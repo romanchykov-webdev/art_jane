@@ -1,20 +1,22 @@
+import createMiddleware from 'next-intl/middleware';
 import type { NextRequest } from 'next/server';
-import { NextResponse } from 'next/server';
+import { routing } from './i18n/routing';
+
+const handleI18nRouting = createMiddleware(routing);
 
 export function proxy(request: NextRequest) {
-    // 1. Создаем базовый ответ, который позволяет запросу идти дальше
-    const response = NextResponse.next();
+    // 1. Сначала маршрутизация по языку: `/` → `/ru`, `/shop?…` → `/ru/shop?…`.
+    //    Ответ — либо перенаправление, либо пропуск запроса дальше к странице.
+    const response = handleI18nRouting(request);
 
-    // 2. Проверяем наличие гостевого бейджика (куки)
+    // 2. Гостевой бейджик (кука) ставится на тот же ответ — в том числе на
+    //    перенаправление: браузер сохранит куку и придёт за `/ru` уже с ней.
     const guestId = request.cookies.get('jane_guest_id')?.value;
 
-    // 3. Если гость пришел впервые — выдаем ему бейджик
     if (!guestId) {
-        const newGuestId = crypto.randomUUID(); // Нативный, сверхбыстрый генератор UUID
-
         response.cookies.set({
             name: 'jane_guest_id',
-            value: newGuestId,
+            value: crypto.randomUUID(), // Нативный, сверхбыстрый генератор UUID
             httpOnly: true, // Защита от XSS: JS в браузере не сможет украсть эту куку
             secure: process.env.NODE_ENV === 'production', // Передавать только по HTTPS на проде
             sameSite: 'lax', // Защита от CSRF
@@ -26,17 +28,17 @@ export function proxy(request: NextRequest) {
     return response;
 }
 
-// 4. Оптимизация: указываем, где Proxy НЕ должен работать
+// 3. Где Proxy НЕ работает
 export const config = {
     matcher: [
         /*
          * Игнорируем запросы к:
-         * - api (наши эндпоинты)
-         * - _next/static (статичные файлы)
-         * - _next/image (оптимизатор картинок)
-         * - favicon.ico и любые картинки (svg, png, jpg, jpeg, gif, webp)
-         * Зачем тратить ресурсы сервера на выдачу куки картинке? :)
+         * - api (наши эндпоинты — они без языка в адресе)
+         * - _next (статика и оптимизатор картинок) и _vercel (служебное Vercel)
+         * - любые файлы, то есть пути с точкой: favicon.ico, кадры
+         *   public/sequence, картинки. Зачем тратить ресурсы сервера на
+         *   выдачу куки картинке? :)
          */
-        '/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+        '/((?!api|_next|_vercel|.*\\..*).*)',
     ],
 };
