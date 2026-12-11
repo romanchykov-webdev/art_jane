@@ -3,7 +3,7 @@ import { ClearCartOnSuccess } from '@/components/shared/checkout/clear-cart-on-s
 import { resolveOutcome, type OrderView } from '@/lib/checkout-outcome';
 import { formatPrice } from '@/lib/utils';
 import Image from 'next/image';
-import Link from 'next/link';
+import { Link } from '@/i18n/navigation';
 
 interface PageProps {
     searchParams: Promise<{ session_id?: string }>;

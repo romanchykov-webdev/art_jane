@@ -7,10 +7,17 @@ import { mapToStoreProduct } from '@/lib/mappers';
 import { prisma } from '@/lib/prisma';
 import { StoreProduct } from '@/types/product';
 import { type UnavailableProduct } from '@/types/checkout';
+import { redirect } from '@/i18n/navigation';
+import { type Locale } from 'next-intl';
 import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
 
-export default async function CheckoutPage() {
+export default async function CheckoutPage({
+    params,
+}: {
+    params: Promise<{ locale: Locale }>;
+}) {
+    const { locale } = await params;
+
     // 1. Оформление заказа доступно только авторизованным: сам server action
     //    всё равно вернёт UNAUTHORIZED, и без этого гарда гость мог открыть
     //    страницу по прямой ссылке, заполнить форму и упереться в тупик.
@@ -19,7 +26,7 @@ export default async function CheckoutPage() {
     });
 
     if (!session?.user) {
-        redirect('/');
+        return redirect({ href: '/', locale });
     }
 
     // Читаем корзину напрямую из БД по сессии пользователя (без try/catch, ошибки всплывают в error.tsx)

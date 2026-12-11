@@ -73,7 +73,9 @@ export async function toggleFavoriteAction(
             });
         }
 
-        if (operation !== 'none') revalidatePath('/profile');
+        // Путь по структуре файлов: '/profile' после переноса под [locale]
+        // молча перестал бы обновлять профиль.
+        if (operation !== 'none') revalidatePath('/[locale]/profile', 'page');
 
         const finalState =
             operation === 'delete' || (intent === 'remove' && !existing)

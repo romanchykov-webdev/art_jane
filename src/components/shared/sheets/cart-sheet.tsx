@@ -12,7 +12,7 @@ import {
 import { useSession } from '@/lib/auth-client';
 import { formatPrice } from '@/lib/utils';
 import { ShoppingBag, ShoppingCart } from 'lucide-react';
-import Link from 'next/link';
+import { Link } from '@/i18n/navigation';
 import { AuthDialog } from '../auth/auth-dialog';
 import { CheckoutButton } from './checkout-button';
 import { SheetItemCard } from './sheet-item-card';

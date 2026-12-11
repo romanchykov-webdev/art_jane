@@ -1,8 +1,8 @@
 import { ProductCard } from '@/components/shared/shop/product-card/product-card';
 import { prisma } from '@/lib/prisma';
 import { cn } from '@/lib/utils';
-import Link from 'next/link';
-import { redirect } from 'next/navigation';
+import { Link, redirect } from '@/i18n/navigation';
+import { type Locale } from 'next-intl';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,15 +11,22 @@ type SearchParams = {
 };
 
 export default async function ShopPage({
+    params,
     searchParams,
 }: {
+    params: Promise<{ locale: Locale }>;
     searchParams: Promise<SearchParams>;
 }) {
+    const { locale } = await params;
     const resolvedParams = await searchParams;
     const rawCategory = resolvedParams.category;
 
     if (Array.isArray(rawCategory)) {
-        redirect(`/shop?category=${rawCategory[0]}`);
+        // `return`: TypeScript не сужает типы после `redirect` из next-intl
+        return redirect({
+            href: { pathname: '/shop', query: { category: rawCategory[0] } },
+            locale,
+        });
     }
 
     const activeCategory = rawCategory;
