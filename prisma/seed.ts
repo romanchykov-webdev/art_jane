@@ -1,6 +1,6 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import 'dotenv/config';
-import { PrismaClient, ProductStatus } from '../src/generated/prisma';
+import { Prisma, PrismaClient, ProductStatus } from '../src/generated/prisma';
 import { CATEGORIES, PHOTOS, PRODUCTS, type SeedProduct } from './seed-data';
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
@@ -16,28 +16,60 @@ function toSlug(title: string): string {
         .replace(/^-|-$/g, '');
 }
 
-// Проверка до очистки: опечатка в данных не должна оставить базу пустой.
-function assertUniqueNames(products: SeedProduct[]): void {
-    const names = new Set<string>();
+// Проверка до очистки — над тем, что реально уходит в базу: опечатка в
+// данных не должна оставить базу пустой.
+function assertSeedData(products: SeedProduct[]): void {
+    const categorySlugs = new Set<string>();
+    const categoryNames = new Set<string>();
+    for (const { slug, name } of CATEGORIES) {
+        if (categorySlugs.has(slug))
+            throw new Error(`Адрес категории повторяется: ${slug}`);
+        if (categoryNames.has(name))
+            throw new Error(`Имя категории повторяется: ${name}`);
+        categorySlugs.add(slug);
+        categoryNames.add(name);
+    }
+
+    const names = new Map<string, string>();
+    const slugs = new Map<string, string>();
     for (const { title } of products) {
         const name = title.match(/«(.+)»/)?.[1];
         if (!name) throw new Error(`Нет имени в ёлочках: ${title}`);
-        if (names.has(name)) throw new Error(`Имя повторяется: ${name}`);
-        names.add(name);
+        const sameName = names.get(name);
+        if (sameName)
+            throw new Error(
+                `Имя повторяется: ${name} — ${sameName} и ${title}`
+            );
+        names.set(name, title);
+
+        const slug = toSlug(title);
+        if (!slug) throw new Error(`Пустой адрес у вещи: ${title}`);
+        const sameSlug = slugs.get(slug);
+        if (sameSlug)
+            throw new Error(
+                `Адрес повторяется: ${slug} — ${sameSlug} и ${title}`
+            );
+        slugs.set(slug, title);
     }
 }
 
 async function main() {
-    assertUniqueNames(Object.values(PRODUCTS).flat());
+    assertSeedData(Object.values(PRODUCTS).flat());
 
+    // Очистка и запись — одна транзакция: сбой посередине откатывает всё, и
+    // база остаётся какой была. Срок с запасом — база удалённая.
+    await prisma.$transaction(seed, { maxWait: 20_000, timeout: 60_000 });
+}
+
+async function seed(tx: Prisma.TransactionClient): Promise<void> {
     // Строка заказа держит вещь без каскада, поэтому заказы — до вещей.
     // Пользователей, сессии и учётные записи не трогаем.
-    console.log('Cleaning up catalog... 🗑️');
-    await prisma.cartItem.deleteMany();
-    await prisma.favorite.deleteMany();
-    await prisma.order.deleteMany();
-    await prisma.product.deleteMany();
-    await prisma.category.deleteMany();
+    console.log('Cleaning up catalog and orders... 🗑️');
+    await tx.cartItem.deleteMany();
+    await tx.favorite.deleteMany();
+    await tx.order.deleteMany();
+    await tx.product.deleteMany();
+    await tx.category.deleteMany();
 
     console.log('Seeding categories and products... 🎨');
     // Витрина сортирует по дате создания, от новых. Даты идут шагом в минуту
@@ -48,11 +80,11 @@ async function main() {
     let productCount = 0;
 
     for (const [categoryIndex, category] of CATEGORIES.entries()) {
-        const { id: categoryId } = await prisma.category.create({
+        const { id: categoryId } = await tx.category.create({
             data: category,
         });
 
-        const { count } = await prisma.product.createMany({
+        const { count } = await tx.product.createMany({
             data: PRODUCTS[category.slug].map(
                 ({ photos, ...product }, position) => ({
                     ...product,
@@ -80,7 +112,7 @@ async function main() {
     );
 
     console.log('Seeding site settings...');
-    await prisma.siteSettings.upsert({
+    await tx.siteSettings.upsert({
         where: { id: 'global' },
         update: {},
         create: {
