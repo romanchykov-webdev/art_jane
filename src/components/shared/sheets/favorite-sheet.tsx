@@ -38,7 +38,8 @@ export function FavoriteSheet({
                 side={side}
                 className="w-full sm:max-w-md bg-black/40 backdrop-blur-2xl border-white/10 text-white p-6 flex flex-col shadow-2xl"
             >
-                <SheetHeader className="border-b border-white/10 pb-4 shrink-0">
+                {/* pr-12 — место под круглую «закрыть» 32 px из `ui/sheet` */}
+                <SheetHeader className="border-b border-white/10 pb-4 pr-12 shrink-0">
                     <SheetTitle className="text-2xl font-jane tracking-wider text-white flex items-center gap-3">
                         <Heart className="w-5 h-5" />
                         FAVORITES

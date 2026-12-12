@@ -2,50 +2,82 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 
+/* ================================================================
+   ДИЗАЙН-СИСТЕМА JANE ART
+   Источник — лист «Дизайн-система» (b0) борда, версия 87. Токены и
+   классы перенесены оттуда с теми же именами, чтобы разметку листов
+   можно было переносить в экраны без перевода: `.glass`, `.niche`,
+   `.ds-btn` здесь значат то же, что на борде.
+
+   Образец всех токенов и элементов — /ru/design-system (только вне
+   боевого сайта).
+   ================================================================ */
+
+/* ── Тёмная тема ──
+   Все тёмные значения живут под одним переключателем — классом `.dark`.
+   До шага К10 его ставит только страница-образец. В К10 меняется ровно
+   способ включения (по настройке устройства), а не сами значения: здесь,
+   в блоке `.dark` ниже и в этой строке. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
+    /* ── шрифты ──
+       `--font-inter` и остальные ставит next/font классами на <html>
+       (src/lib/fonts.ts). */
+    --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+    --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+    --font-heading: var(--font-sans);
+    --font-jane: var(--font-display);
+
+    /* ── палитра shadcn: выражена через токены борда, своих значений нет ── */
     --color-background: var(--background);
     --color-foreground: var(--foreground);
-    --font-sans: var(--font-sans);
-    --font-mono: var(--font-geist-mono);
-    --font-heading: var(--font-sans);
-    --color-sidebar-ring: var(--sidebar-ring);
-    --color-sidebar-border: var(--sidebar-border);
-    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-    --color-sidebar-accent: var(--sidebar-accent);
-    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-    --color-sidebar-primary: var(--sidebar-primary);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar: var(--sidebar);
-    --color-chart-5: var(--chart-5);
-    --color-chart-4: var(--chart-4);
-    --color-chart-3: var(--chart-3);
-    --color-chart-2: var(--chart-2);
-    --color-chart-1: var(--chart-1);
-    --color-ring: var(--ring);
-    --color-input: var(--input);
-    --color-border: var(--border);
-    --color-destructive: var(--destructive);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-accent: var(--accent);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-muted: var(--muted);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-secondary: var(--secondary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-primary: var(--primary);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-popover: var(--popover);
-    --color-card-foreground: var(--card-foreground);
     --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+
+    /* ── токены борда как цвета Tailwind: `text-t-2`, `bg-well`, `text-acc-text` ── */
+    --color-acc: var(--acc);
+    --color-acc-on: var(--acc-on);
+    --color-acc-text: var(--acc-text);
+    --color-ok: var(--ok);
+    --color-danger: var(--danger);
+    --color-danger-soft: var(--danger-soft);
+    --color-danger-line: var(--danger-line);
+    --color-t-1: var(--t-1);
+    --color-t-2: var(--t-2);
+    --color-t-3: var(--t-3);
+    --color-well: var(--well);
+    --color-well-line: var(--well-line);
+    --color-sub-base: var(--sub-base);
+
+    /* ── скругления ──
+       Шкала борда: `rounded-lg` — поле (--r, 10), `rounded-xl` — плашка
+       (--r-lg, 14), `rounded-2xl` — карточка (--r-xl, 18), `rounded-3xl` —
+       окно (--r-2xl, 24), `rounded-pill` — всё нажимаемое. */
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
-    --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-lg: var(--r);
+    --radius-xl: var(--r-lg);
+    --radius-2xl: var(--r-xl);
+    --radius-3xl: var(--r-2xl);
     --radius-4xl: calc(var(--radius) * 2.6);
-    /* castome class  Tailwind*/
-    --font-jane: var(--font-jane);
+    --radius-pill: var(--r-pill);
+
+    /* свои тени проекта, были до дизайн-системы */
     --shadow-even-xs: 0 0 0 rgba(0, 0, 0, 0.15);
     --shadow-even-sm: 0 0 4px rgba(0, 0, 0, 0.2);
     --shadow-even: 0 0 6px rgba(0, 0, 0, 0.25);
@@ -55,68 +87,867 @@
     --shadow-even-2xl: 0 0 40px rgba(0, 0, 0, 0.5);
 }
 
+/* ================================================================
+   ТОКЕНЫ — светлая тема
+   `.light` возвращает светлые значения блоку внутри тёмной страницы —
+   нужен только образцу, где обе темы стоят рядом.
+   ================================================================ */
+:root,
+.light {
+    color-scheme: light;
+
+    /* подложка: тёплый янтарный подмалёвок */
+    --sub-base: #fdfaf6;
+    --sub-a: rgba(245, 158, 11, 0.18);
+    --sub-b: rgba(251, 191, 36, 0.14);
+    --sub-c: rgba(217, 119, 6, 0.1);
+
+    /* стекло */
+    --g-sat: 180%;
+    --g-tint: rgba(255, 255, 255, 0.62);
+    --g-line: rgba(255, 255, 255, 0.5);
+    --g-edge: rgba(255, 255, 255, 0.9);
+    --g-shade: 0 8px 32px rgba(69, 42, 8, 0.12);
+    --g-tint-film: rgba(255, 255, 255, 0.45);
+    --g-tint-sheet: rgba(255, 255, 255, 0.78);
+
+    /* текст */
+    --t-1: #1c1917;
+    --t-2: #57534e;
+    --t-3: #8a827b;
+
+    /* ниша под поле ввода */
+    --well: rgba(69, 42, 8, 0.06);
+    --well-line: rgba(69, 42, 8, 0.14);
+
+    /* Рельеф. Свет падает сверху, поэтому у ниши тень на верхней кромке и
+       светлая грань на нижней, а у выступа — ровно наоборот. */
+    --well-deep: rgba(69, 42, 8, 0.12);
+    --well-lip: rgba(255, 255, 255, 0.55);
+    --lift-edge: rgba(255, 255, 255, 0.5);
+    --lift-near: rgba(69, 42, 8, 0.1);
+    --lift-far: rgba(245, 158, 11, 0.62);
+
+    /* затемнение под модалкой и шторкой */
+    --dim: rgba(28, 25, 23, 0.42);
+
+    /* акцент и семантика */
+    --acc: #f59e0b;
+    --acc-on: #1c1917;
+    --acc-text: #a15c07;
+    --ok: #15803d;
+    --danger: #b91c1c;
+    --danger-soft: rgba(185, 28, 28, 0.09);
+    --danger-line: rgba(185, 28, 28, 0.35);
+
+    /* скругления */
+    --r: 10px; /* поля ввода и строки выбора */
+    --r-lg: 14px; /* плашки, подсказки, тосты */
+    --r-xl: 18px; /* карточки, панели, шторки */
+    --r-2xl: 24px; /* модалки и крупные карточки */
+    --r-pill: 999px; /* нажимаемое: кнопки, вкладки, пилюли, чипы */
+
+    /* мера чтения длинного текста — Inter 16 */
+    --measure: 62ch;
+    --leading: 1.75;
+}
+
+/* Заголовочный шрифт по языку (решение владельца 9 декабря).
+   Русский и английский — RushZone, каждая кириллическая буква и знак,
+   которого в RushZone нет, сами уходят в Shantell Sans: подмена по глифам,
+   отдельных классов не нужно. */
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --font-display:
+        var(--font-rushzone), var(--font-shantell), 'Arial Narrow', Impact,
+        sans-serif;
 }
 
-/* Плавный скролл до якорей */
-html {
-    scroll-behavior: smooth;
-}
-main {
-    background-color: #e5e7eb;
-    /* background-color: #e5e7eb !important; */
-}
-/* Скрытие дефолтного скроллбара для горизонтального меню */
-@layer utilities {
-    .no-scrollbar::-webkit-scrollbar {
-        display: none;
-    }
-    .no-scrollbar {
-        -ms-overflow-style: none;
-        scrollbar-width: none;
-    }
+/* Итальянские заголовки — целиком Shantell Sans, чтобы «à» и апостроф не
+   прыгали в другой шрифт посреди слова. Срабатывает и на `<html lang="it">`,
+   и на любом блоке с `lang="it"` внутри страницы. */
+:lang(it) {
+    --font-display: var(--font-shantell), 'Arial Narrow', Impact, sans-serif;
 }
 
+/* ================================================================
+   ТОКЕНЫ — тёмная тема. Не инверсия: тёмный тинт со светлой кромкой.
+   ================================================================ */
+.dark {
+    color-scheme: dark;
+
+    --sub-base: #17130f;
+    --sub-a: rgba(245, 158, 11, 0.16);
+    --sub-b: rgba(180, 83, 9, 0.2);
+    --sub-c: rgba(120, 53, 15, 0.24);
+
+    --g-tint: rgba(38, 31, 24, 0.55);
+    --g-line: rgba(255, 255, 255, 0.14);
+    --g-edge: rgba(255, 255, 255, 0.22);
+    --g-shade: 0 8px 32px rgba(0, 0, 0, 0.45);
+    --g-tint-film: rgba(38, 31, 24, 0.4);
+    --g-tint-sheet: rgba(30, 25, 19, 0.72);
+
+    --t-1: #f7f2ea;
+    --t-2: #cbc2b6;
+    --t-3: #968c80;
+
+    --well: rgba(0, 0, 0, 0.28);
+    --well-line: rgba(255, 255, 255, 0.1);
+    --well-deep: rgba(0, 0, 0, 0.42);
+    --well-lip: rgba(255, 255, 255, 0.07);
+    --lift-edge: rgba(255, 255, 255, 0.22);
+    --lift-near: rgba(0, 0, 0, 0.35);
+    --lift-far: rgba(245, 165, 36, 0.5);
+
+    --dim: rgba(0, 0, 0, 0.56);
+
+    --acc: #f5a524;
+    --acc-on: #1c1917;
+    --acc-text: #f5c563;
+    --ok: #4ade80;
+    --danger: #f87171;
+    --danger-soft: rgba(248, 113, 113, 0.12);
+    --danger-line: rgba(248, 113, 113, 0.35);
+}
+
+/* ── Производные переменные ──
+   Объявлены на обоих селекторах нарочно. Переменная, которая ссылается на
+   другую, вычисляется там, где объявлена: будь этот блок только на :root,
+   внутри `.dark` `--primary` осталась бы светлым янтарём. */
+:root,
+.light,
+.dark {
+    /* палитра shadcn — одна, через токены борда */
+    --background: var(--sub-base);
+    --foreground: var(--t-1);
+    --card: var(--sub-base);
+    --card-foreground: var(--t-1);
+    --popover: var(--sub-base);
+    --popover-foreground: var(--t-1);
+    --primary: var(--acc);
+    --primary-foreground: var(--acc-on);
+    --secondary: var(--well);
+    --secondary-foreground: var(--t-1);
+    --muted: var(--well);
+    --muted-foreground: var(--t-2);
+    --accent: var(--well);
+    --accent-foreground: var(--t-1);
+    --destructive: var(--danger);
+    --border: var(--well-line);
+    --input: var(--well-line);
+    --ring: var(--acc);
+    --radius: var(--r);
+
+    /* Три пятна подложки. Размеры — доли ширины (решено 19 октября): в
+       пикселях на телефоне пятно оставалось прежним и заливало экран
+       сплошным янтарём. `cqw` — доля ширины ближайшего контейнера, а без
+       контейнера — экрана, как `vw`. */
+    --sub-paint:
+        radial-gradient(
+            76.4cqw 52.8cqw at 12% -12%,
+            var(--sub-a) 0%,
+            transparent 62%
+        ),
+        radial-gradient(
+            61.1cqw 45.8cqw at 88% 6%,
+            var(--sub-b) 0%,
+            transparent 58%
+        ),
+        radial-gradient(
+            68.1cqw 56.9cqw at 46% 104%,
+            var(--sub-c) 0%,
+            transparent 60%
+        );
+
+    /* кольцо фокуса — как у поля в фокусе на b0 */
+    --focus-ring: 0 0 0 3px color-mix(in srgb, var(--acc) 30%, transparent);
+}
+
+/* ================================================================
+   ОСНОВА
+   ================================================================ */
 @layer base {
     * {
         @apply border-border outline-ring/50;
     }
+
+    html {
+        @apply font-sans;
+        scroll-behavior: smooth;
+    }
+
     body {
         @apply bg-background text-foreground;
     }
+
+    /* Подложка зафиксирована за всем приложением. Отдельным слоем, а не
+       `background-attachment: fixed`: Safari на iPhone его не умеет, и
+       пятна разъезжались бы по всей высоте длинной страницы. */
+    body::before {
+        content: '';
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background: var(--sub-paint);
+    }
+
+    /* Цены и суммы — табличными цифрами, чтобы столбцы не плясали. */
+    .num {
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+/* Системная настройка «уменьшить движение»: снимаются CSS-анимации и
+   переходы, в том числе `animate-in` шторок и окон и плавная прокрутка.
+   Анимации framer-motion снимает `MotionProvider` (src/components/shared). */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+
     html {
-        @apply font-sans;
+        scroll-behavior: auto;
+    }
+}
+
+/* ================================================================
+   ПРИМИТИВЫ БОРДА
+   В слое components, а не utilities: любой класс Tailwind на месте
+   побеждает их без `!`. Старые экраны, которые красят шторку или окно
+   своими классами (`bg-black/40`, `text-white`), так и остаются
+   прежними, пока их не переделают в К3–К7.
+   ================================================================ */
+@layer components {
+    /* ── заголовочный шрифт ──
+       Вес 900 — как на борде; ось Shantell Sans (до 800) браузер прижмёт
+       сам. Семейство — утилита `font-jane` из `--font-jane`. */
+    .font-jane {
+        font-weight: 900;
+    }
+
+    /* ── подложка для отдельного блока (образец, сцены) ── */
+    .sub {
+        background: var(--sub-paint), var(--sub-base);
+        color: var(--t-1);
+    }
+
+    /* ── одна формула стекла, три высоты ──
+       Плёнка (blur 12) — липкая шапка; панель (blur 20) — карточки, тосты,
+       плавающие кнопки; шторка (blur 40) — модалки и шторки поверх
+       затемнения. Ключевой ингредиент — saturate(180%): без него размытие
+       даёт серую муть. Стекло — только плавающий слой, стекла в стекле не
+       бывает, на экране не больше трёх-четырёх. */
+    .glass {
+        --g-blur: 20px;
+        background: var(--g-tint);
+        /* Без ручного `-webkit-backdrop-filter`: рядом с ним Lightning CSS
+           при сборке выбрасывает свойство без префикса, и стекло в Chrome
+           пропадает. Префикс для Safari сборка добавляет сама. */
+        backdrop-filter: blur(var(--g-blur)) saturate(var(--g-sat));
+        border: 1px solid var(--g-line);
+        border-radius: var(--r-xl);
+        box-shadow:
+            var(--g-shade),
+            inset 0 1px 0 var(--g-edge);
+    }
+
+    .glass--film {
+        --g-blur: 12px;
+        background: var(--g-tint-film);
+        border-radius: var(--r-pill);
+    }
+
+    .glass--sheet {
+        --g-blur: 40px;
+        background: var(--g-tint-sheet);
+    }
+
+    /* Системная настройка «уменьшить прозрачность»: стекло становится
+       плотной заливкой — тинт шторки поверх непрозрачной подложки. На борде
+       стоит один `--g-tint-sheet` (78 % и 72 %), и сквозь окно просвечивал
+       текст страницы; по правилу b0 заливка плотная — решение владельца
+       12 декабря. */
+    @media (prefers-reduced-transparency: reduce) {
+        .glass,
+        .glass--film,
+        .glass--sheet {
+            backdrop-filter: none;
+            background: linear-gradient(
+                    var(--g-tint-sheet),
+                    var(--g-tint-sheet)
+                )
+                var(--sub-base);
+        }
+    }
+
+    /* ── рельеф: ниша и выступ ──
+       Ниша вдавлена: внутри стекла — поля, пилюли в покое, переключатель в
+       модалке. Выступ — выбранное: активная вкладка, активная категория. */
+    .niche {
+        background: var(--well);
+        border: 1px solid var(--well-line);
+        box-shadow:
+            inset 0 1px 3px var(--well-deep),
+            inset 0 -1px 0 var(--well-lip);
+    }
+
+    .raised,
+    .ds-seg-i[data-state='active'] {
+        background: var(--acc);
+        color: var(--acc-on);
+        border: 1px solid var(--acc);
+        box-shadow:
+            inset 0 1px 0 var(--lift-edge),
+            0 1px 2px var(--lift-near),
+            0 7px 18px -7px var(--lift-far);
+    }
+
+    /* ── затемнение под окном ── */
+    .dim {
+        position: absolute;
+        inset: 0;
+        background: var(--dim);
+    }
+
+    /* ── кнопки: строгий стандарт ──
+       Обычная — 44, Inter 14/500, обычный регистр. Главная — 56, во всю
+       ширину, заглавными, разрядка 0.1em, одна на экран или окно. Высоту и
+       шрифт кнопки на месте не переопределять: где 44 не помещается, менять
+       раскладку. Наведение и фокус на борде не нарисованы: наведение взято
+       из прежних кнопок проекта, фокус — кольцо поля ввода. */
+    .ds-btn {
+        height: 44px;
+        padding: 0 22px;
+        border-radius: var(--r-pill);
+        border: none;
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        letter-spacing: 0.02em;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        white-space: nowrap;
+        flex-shrink: 0;
+        cursor: pointer;
+        outline: none;
+        transition:
+            background-color 0.15s ease,
+            box-shadow 0.15s ease,
+            opacity 0.15s ease;
+    }
+
+    .ds-btn:focus-visible {
+        box-shadow: var(--focus-ring);
+    }
+
+    .ds-btn:disabled,
+    .ds-btn[aria-disabled='true'] {
+        cursor: not-allowed;
+    }
+
+    .ds-btn--primary {
+        background: var(--acc);
+        color: var(--acc-on);
+        box-shadow: 0 2px 10px rgba(245, 158, 11, 0.32);
+    }
+
+    .ds-btn--primary:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--acc) 85%, transparent);
+    }
+
+    .ds-btn--primary:disabled {
+        background: color-mix(in srgb, var(--acc) 32%, transparent);
+        color: color-mix(in srgb, var(--acc-on) 55%, transparent);
+        box-shadow: none;
+    }
+
+    .ds-btn--danger {
+        background: var(--danger);
+        color: #fff;
+    }
+
+    .ds-btn--danger:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--danger) 88%, transparent);
+    }
+
+    .ds-btn--danger:disabled {
+        background: color-mix(in srgb, var(--danger) 30%, transparent);
+        color: color-mix(in srgb, var(--t-1) 45%, transparent);
+        box-shadow: none;
+    }
+
+    .ds-btn--ghost {
+        background: transparent;
+        color: var(--t-1);
+        border: 1px solid var(--well-line);
+    }
+
+    .ds-btn--ghost:hover:not(:disabled) {
+        background: var(--well);
+    }
+
+    .ds-btn--ghost:disabled {
+        opacity: 0.5;
+    }
+
+    .ds-btn--cta {
+        width: 100%;
+        height: 56px;
+        font-size: 14px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+    }
+
+    /* Кнопка-значок — квадрат высотой соседней: 44 или 56. */
+    .ds-btn--sq {
+        width: 44px;
+        padding: 0;
+    }
+
+    .ds-btn--cta.ds-btn--sq {
+        width: 56px;
+    }
+
+    /* Действие в строке списка («Убрать») — текстовая ссылка с зоной
+       нажатия 44 × 44 при любом размере текста. */
+    .ds-tlink {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        min-width: 44px;
+        margin: -10px -8px;
+        padding: 0 8px;
+        background: none;
+        border: 0;
+        border-radius: var(--r);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--t-2);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        cursor: pointer;
+        flex: none;
+        outline: none;
+    }
+
+    .ds-tlink:focus-visible {
+        box-shadow: var(--focus-ring);
+    }
+
+    /* Круглые «закрыть» и «назад»: видно 32, нажимается 44 × 44. */
+    .ds-x {
+        position: relative;
+        width: 32px;
+        height: 32px;
+        flex: none;
+        border-radius: var(--r-pill);
+        border: 1px solid var(--well-line);
+        background: var(--well);
+        color: var(--t-3);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        outline: none;
+    }
+
+    .ds-x::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 44px;
+        height: 44px;
+        transform: translate(-50%, -50%);
+        border-radius: var(--r-pill);
+    }
+
+    .ds-x:hover {
+        color: var(--t-1);
+    }
+
+    .ds-x:focus-visible {
+        box-shadow: var(--focus-ring);
+    }
+
+    /* ── поле ввода — ниша, не стекло ── */
+    .ds-field {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .ds-label {
+        font-size: 14px;
+        color: var(--t-2);
+    }
+
+    .ds-input {
+        width: 100%;
+        min-width: 0;
+        height: 40px;
+        padding: 0 12px;
+        border-radius: var(--r);
+        background: var(--well);
+        border: 1px solid var(--well-line);
+        color: var(--t-1);
+        font-family: inherit;
+        font-size: 16px;
+        display: flex;
+        align-items: center;
+        box-shadow: inset 0 1px 2px rgba(69, 42, 8, 0.07);
+        outline: none;
+        transition:
+            border-color 0.15s ease,
+            box-shadow 0.15s ease;
+    }
+
+    .ds-input::placeholder {
+        color: var(--t-3);
+    }
+
+    .ds-input:focus-visible,
+    .ds-input--focus {
+        border-color: var(--acc);
+        box-shadow: var(--focus-ring);
+    }
+
+    .ds-input[aria-invalid='true'],
+    .ds-input--err {
+        border-color: var(--danger-line);
+        background: var(--danger-soft);
+    }
+
+    .ds-input:disabled,
+    .ds-input--off {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .ds-input--area {
+        height: auto;
+        min-height: 104px;
+        align-items: flex-start;
+        padding: 11px 12px;
+        line-height: 1.6;
+        font-size: 15px;
+    }
+
+    .ds-hint {
+        font-size: 13px;
+        color: var(--danger);
+    }
+
+    /* ── статус товара: форма и цвет разом ── */
+    .ds-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 24px;
+        padding: 0 10px;
+        border-radius: var(--r-pill);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    .ds-badge--ok {
+        background: color-mix(in srgb, var(--ok) 16%, transparent);
+        color: var(--ok);
+    }
+
+    .ds-badge--hold {
+        background: color-mix(in srgb, var(--acc) 22%, transparent);
+        color: var(--acc-text);
+    }
+
+    .ds-badge--sold {
+        background: var(--danger-soft);
+        color: var(--danger);
+    }
+
+    /* ── галочка ──
+       Коробка 22 × 22 — ниша, как поле: «сюда вводят». Отмеченная —
+       выступ, как активная вкладка: выбранное всегда выступает. Круглая
+       (`--rad`) — выбор одного из нескольких. */
+    .ds-check {
+        width: 22px;
+        height: 22px;
+        flex: none;
+        border-radius: 7px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin-top: 1px;
+        color: transparent;
+        background: var(--well);
+        border: 1px solid var(--well-line);
+        box-shadow:
+            inset 0 1px 3px var(--well-deep),
+            inset 0 -1px 0 var(--well-lip);
+        cursor: pointer;
+        outline: none;
+    }
+
+    .ds-check[data-checked],
+    .ds-check--on {
+        color: var(--acc-on);
+        background: var(--acc);
+        border-color: var(--acc);
+        box-shadow:
+            inset 0 1px 0 var(--lift-edge),
+            0 1px 2px var(--lift-near);
+    }
+
+    .ds-check:focus-visible,
+    .ds-check--focus {
+        border-color: var(--acc);
+        box-shadow: var(--focus-ring);
+    }
+
+    .ds-check[data-disabled],
+    .ds-check--off {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    .ds-check--rad {
+        border-radius: var(--r-pill);
+    }
+
+    /* Строка-выбор: подкрашивается целиком, когда галочка стоит, — на 390
+       одна коробка 22 × 22 среди полей не читается как принятое решение. */
+    .ds-opt {
+        display: flex;
+        align-items: flex-start;
+        gap: 13px;
+        padding: 15px 16px;
+        border-radius: var(--r-lg);
+        background: var(--well);
+        border: 1px solid var(--well-line);
+        box-shadow:
+            inset 0 1px 3px var(--well-deep),
+            inset 0 -1px 0 var(--well-lip);
+        cursor: pointer;
+    }
+
+    .ds-opt:has([data-checked]),
+    .ds-opt--on {
+        background: color-mix(in srgb, var(--acc) 12%, transparent);
+        border-color: color-mix(in srgb, var(--acc) 34%, transparent);
+        box-shadow: none;
+    }
+
+    .ds-opt-t {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 1.4;
+        color: var(--t-1);
+    }
+
+    .ds-opt-s {
+        margin: 5px 0 0;
+        font-size: 12.5px;
+        line-height: 1.55;
+        color: var(--t-2);
+    }
+
+    .ds-opt-s b {
+        color: var(--t-1);
+        font-weight: 600;
+    }
+
+    /* ── раскрывающийся блок ──
+       Нарочно тихий: волосяная кромка сверху, неконтрастная подпись,
+       маленький уголок — единственное, что говорит «строка нажимается».
+       `--call` — когда внутри пусто и блок должен звать. */
+    .ds-disc {
+        padding: 20px 0 0;
+        border: 0;
+        border-top: 1px solid var(--well-line);
+        background: none;
+        width: 100%;
+        font: inherit;
+        color: inherit;
+        text-align: left;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        cursor: pointer;
+        outline: none;
+    }
+
+    .ds-disc:focus-visible .ds-disc-chev {
+        box-shadow: var(--focus-ring);
+    }
+
+    .ds-disc-l {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .ds-disc-k {
+        font-size: 13.5px;
+        letter-spacing: 0.02em;
+        line-height: 1.4;
+        color: var(--t-3);
+    }
+
+    .ds-disc-s {
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--t-3);
+    }
+
+    .ds-disc-chev {
+        width: 28px;
+        height: 28px;
+        flex: none;
+        border-radius: var(--r-pill);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--t-3);
+        border: 1px solid transparent;
+    }
+
+    .ds-disc-chev > svg {
+        transition: transform 0.18s ease;
+    }
+
+    .ds-disc[data-panel-open] .ds-disc-chev > svg,
+    .ds-disc--open .ds-disc-chev > svg {
+        transform: rotate(180deg);
+    }
+
+    .ds-disc--call .ds-disc-k {
+        color: var(--acc-text);
+        font-weight: 600;
+    }
+
+    .ds-disc--call .ds-disc-chev {
+        color: var(--acc-text);
+        background: color-mix(in srgb, var(--acc) 16%, transparent);
+        border-color: color-mix(in srgb, var(--acc) 30%, transparent);
+    }
+
+    /* ── вкладки-таблетки ──
+       Полоса-ниша с выступом под выбранной вкладкой (лист «Вход и
+       регистрация», `.ud-seg`). Высота вкладки 46. Выбранная вкладка
+       (`data-state="active"` от Radix) получает выступ — правило `.raised`. */
+    .ds-seg {
+        display: flex;
+        gap: 4px;
+        padding: 4px;
+        border-radius: var(--r-pill);
+    }
+
+    .ds-seg-i {
+        flex: 1 1 0;
+        min-width: 0;
+        height: 46px;
+        padding: 0 16px;
+        border-radius: var(--r-pill);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        font-size: 13.5px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        white-space: nowrap;
+        background: none;
+        border: 1px solid transparent;
+        color: var(--t-2);
+        cursor: pointer;
+        outline: none;
+    }
+
+    .ds-seg-i:focus-visible {
+        box-shadow: var(--focus-ring);
+    }
+
+    .ds-seg-i > svg {
+        flex: none;
+        opacity: 0.75;
+    }
+
+    /* ── тост: стекло-панель с цветным значком ── */
+    .ds-toast {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 14px 16px;
+        border-radius: var(--r-lg);
+        color: var(--t-1);
+        font-family: var(--font-sans);
+    }
+
+    .ds-toast-b {
+        min-width: 0;
+    }
+
+    .ds-toast-t {
+        display: block;
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.35;
+        color: var(--t-1);
+    }
+
+    .ds-toast-s {
+        display: block;
+        margin-top: 3px;
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: var(--t-2);
+    }
+
+    .ds-toast-ico {
+        flex: none;
+        margin-top: 1px;
+    }
+
+    .ds-toast--ok .ds-toast-ico {
+        color: var(--ok);
+    }
+
+    .ds-toast--err .ds-toast-ico {
+        color: var(--danger);
+    }
+
+    .ds-toast--warn .ds-toast-ico {
+        color: var(--acc-text);
+    }
+
+    .ds-toast--info .ds-toast-ico {
+        color: var(--t-3);
+    }
+}
+
+/* Скрытие полосы прокрутки у горизонтального меню */
+@layer utilities {
+    .no-scrollbar::-webkit-scrollbar {
+        display: none;
+    }
+
+    .no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
     }
 }

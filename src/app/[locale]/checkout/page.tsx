@@ -8,15 +8,16 @@ import { prisma } from '@/lib/prisma';
 import { StoreProduct } from '@/types/product';
 import { type UnavailableProduct } from '@/types/checkout';
 import { redirect } from '@/i18n/navigation';
-import { type Locale } from 'next-intl';
+import { requireLocale } from '@/i18n/locale';
 import { headers } from 'next/headers';
 
 export default async function CheckoutPage({
     params,
 }: {
-    params: Promise<{ locale: Locale }>;
+    params: Promise<{ locale: string }>;
 }) {
-    const { locale } = await params;
+    // Язык идёт в `redirect` — сначала проверка: незнакомый получает 404.
+    const locale = requireLocale((await params).locale);
 
     // 1. Оформление заказа доступно только авторизованным: сам server action
     //    всё равно вернёт UNAUTHORIZED, и без этого гарда гость мог открыть
