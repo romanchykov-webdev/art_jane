@@ -5,21 +5,105 @@ import * as TabsPrimitive from '@radix-ui/react-tabs';
 
 import { cn } from '@/lib/utils';
 
+/**
+ * Вкладки-таблетки листа b0: полоса-ниша (`.ds-seg niche`), выбранная
+ * вкладка — выступ. Нажимаемое — таблетка; подписи заглавными,
+ * заголовочным шрифтом.
+ *
+ * **Выступ переезжает плавно** (решение владельца, задача 13, «Ответы
+ * владельца», пункт 3): это не фон выбранной вкладки, а отдельный слой
+ * `.ds-seg-ink` под вкладками, который `TabsList` ставит по размеру и
+ * месту выбранной и двигает при смене. Работает и в строку, и в столбик
+ * (вкладки профиля на телефоне), скругление берёт у самой вкладки. При
+ * `prefers-reduced-motion` переход снимает общее правило в `globals.css`:
+ * выступ встаёт на место без движения.
+ *
+ * Пока слой не поставлен — до загрузки скрипта, — выступ рисует сама
+ * выбранная вкладка (`.ds-seg:not([data-ink])` в `globals.css`).
+ */
 const Tabs = TabsPrimitive.Root;
 
 const TabsList = React.forwardRef<
     React.ElementRef<typeof TabsPrimitive.List>,
     React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
->(({ className, ...props }, ref) => (
-    <TabsPrimitive.List
-        ref={ref}
-        className={cn(
-            'inline-flex h-10 items-center justify-center rounded-md bg-muted p-1 text-muted-foreground',
-            className
-        )}
-        {...props}
-    />
-));
+>(({ className, children, ...props }, forwardedRef) => {
+    const listRef = React.useRef<HTMLDivElement | null>(null);
+    const inkRef = React.useRef<HTMLSpanElement | null>(null);
+
+    const setListRef = React.useCallback(
+        (node: HTMLDivElement | null) => {
+            listRef.current = node;
+            if (typeof forwardedRef === 'function') {
+                forwardedRef(node);
+            } else if (forwardedRef) {
+                forwardedRef.current = node;
+            }
+        },
+        [forwardedRef]
+    );
+
+    React.useLayoutEffect(() => {
+        const list = listRef.current;
+        const ink = inkRef.current;
+        if (!list || !ink) return;
+
+        const place = () => {
+            const active = list.querySelector<HTMLElement>(
+                '[role="tab"][data-state="active"]'
+            );
+            if (!active) {
+                list.removeAttribute('data-ink');
+                return;
+            }
+
+            ink.style.width = `${active.offsetWidth}px`;
+            ink.style.height = `${active.offsetHeight}px`;
+            ink.style.transform = `translate(${active.offsetLeft}px, ${active.offsetTop}px)`;
+            ink.style.borderRadius = getComputedStyle(active).borderRadius;
+
+            if (!list.hasAttribute('data-ink')) {
+                // Первая постановка — без переезда из левого верхнего угла:
+                // место применяется до того, как включится переход.
+                void ink.offsetWidth;
+                list.setAttribute('data-ink', '');
+            }
+        };
+
+        place();
+
+        // Смена вкладки — атрибут `data-state` у кнопок; размеры — при
+        // смене ширины экрана, шрифта, подписи со счётчиком.
+        const mutations = new MutationObserver(place);
+        mutations.observe(list, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            attributeFilter: ['data-state'],
+        });
+
+        const resizes = new ResizeObserver(place);
+        resizes.observe(list);
+        list.querySelectorAll('[role="tab"]').forEach(tab =>
+            resizes.observe(tab)
+        );
+
+        return () => {
+            mutations.disconnect();
+            resizes.disconnect();
+        };
+    }, []);
+
+    return (
+        <TabsPrimitive.List
+            ref={setListRef}
+            className={cn('ds-seg niche', className)}
+            {...props}
+        >
+            <span ref={inkRef} aria-hidden="true" className="ds-seg-ink" />
+            {children}
+        </TabsPrimitive.List>
+    );
+});
 TabsList.displayName = TabsPrimitive.List.displayName;
 
 const TabsTrigger = React.forwardRef<
@@ -29,7 +113,7 @@ const TabsTrigger = React.forwardRef<
     <TabsPrimitive.Trigger
         ref={ref}
         className={cn(
-            'inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm',
+            'ds-seg-i font-jane transition-colors disabled:pointer-events-none disabled:opacity-50',
             className
         )}
         {...props}
@@ -44,7 +128,7 @@ const TabsContent = React.forwardRef<
     <TabsPrimitive.Content
         ref={ref}
         className={cn(
-            'mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+            'mt-2 rounded-xl outline-none focus-visible:shadow-(--focus-ring)',
             className
         )}
         {...props}

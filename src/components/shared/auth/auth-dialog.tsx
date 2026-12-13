@@ -28,6 +28,17 @@ export function AuthDialog({ children }: AuthDialogProps) {
     const { data: session, isPending } = useSession();
 
     const [isOpen, setIsOpen] = useState(false);
+
+    // Крутилка — только при первой загрузке сессии. При возврате на вкладку
+    // better-auth спрашивает сессию заново, и у гостя `isPending` снова
+    // `true` (`isPending: currentValue.data === null` в его `query.mjs`):
+    // подмена крутилкой размонтировала бы открытое окно вместе с
+    // набранным. Флаг ставится во время рендера, а не в эффекте — так
+    // React советует подстраивать состояние под изменившиеся данные.
+    const [hasLoadedSession, setHasLoadedSession] = useState(false);
+    if (!isPending && !hasLoadedSession) {
+        setHasLoadedSession(true);
+    }
     const [activeTab, setActiveTab] = useState('login');
     const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
@@ -58,7 +69,7 @@ export function AuthDialog({ children }: AuthDialogProps) {
 
     // --- РЕНДЕР СОСТОЯНИЙ ---
 
-    if (isPending) {
+    if (isPending && !hasLoadedSession) {
         return (
             <button
                 className="relative text-muted-foreground transition-colors duration-300"
@@ -152,7 +163,7 @@ export function AuthDialog({ children }: AuthDialogProps) {
                         <Button
                             variant="outline"
                             type="button"
-                            className="w-full bg-white/5 text-white hover:bg-white border border-white/10 
+                            className="w-full bg-white/5 text-white hover:bg-white hover:text-zinc-900 border border-white/10
                             rounded-full flex items-center justify-center gap-2 transition-colors cursor-pointer"
                             onClick={handleGoogleLogin}
                             disabled={isGoogleLoading}

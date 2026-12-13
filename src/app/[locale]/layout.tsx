@@ -2,17 +2,18 @@ import { Toaster } from '@/components/ui/sonner';
 import type { Metadata } from 'next';
 import { hasLocale, NextIntlClientProvider } from 'next-intl';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { notFound } from 'next/navigation';
 import '../globals.css';
 
 // fonts
 import { MobileFabs } from '@/components/shared/mobile-fabs';
-import { interFont, janeFont } from '@/lib/fonts';
+import { MotionProvider } from '@/components/shared/motion-provider';
+import { fontVariables } from '@/lib/fonts';
 
 // Импорты для Hydration Pipeline
 import { getShopState } from '@/actions/shop-actions';
 import { GuestSyncBridge } from '@/components/shared/guest-sync-bridge';
 import { ShopStoreProvider } from '@/components/shop-store-provider';
+import { requireLocale } from '@/i18n/locale';
 import { routing } from '@/i18n/routing';
 
 type Props = Readonly<{
@@ -36,31 +37,30 @@ export async function generateMetadata({
 
 export default async function LocaleLayout({ children, params }: Props) {
     // Незнакомый язык в адресе (`/xx/…`, если запрос миновал proxy) — 404.
-    const { locale } = await params;
-    if (!hasLocale(routing.locales, locale)) {
-        notFound();
-    }
+    const locale = requireLocale((await params).locale);
     setRequestLocale(locale);
 
     // Чтение корзины и избранного из БД на стороне сервера
     const { cart, favorites } = await getShopState();
     return (
-        <html lang={locale} className="scroll-smooth">
-            <body
-                className={`${interFont.variable} ${janeFont.variable} font-sans antialiased bg-background text-foreground min-h-screen flex flex-col`}
-            >
+        <html lang={locale} className={`${fontVariables} scroll-smooth`}>
+            <body className="font-sans antialiased bg-background text-foreground min-h-screen flex flex-col">
                 {/* Язык и словарь для клиентских компонентов: без провайдера
                     не работают `Link` и `useRouter` из `@/i18n/navigation`. */}
                 <NextIntlClientProvider>
-                    <ShopStoreProvider initialState={{ cart, favorites }}>
-                        {/* ДОБАВЛЕНО: Глобальный слушатель слияния */}
-                        <GuestSyncBridge />
-                        {/* Header (Navbar) */}
-                        <main className="grow flex flex-col">{children}</main>
-                        {/* Footer */}
-                        <Toaster />
-                        <MobileFabs />
-                    </ShopStoreProvider>
+                    <MotionProvider>
+                        <ShopStoreProvider initialState={{ cart, favorites }}>
+                            {/* ДОБАВЛЕНО: Глобальный слушатель слияния */}
+                            <GuestSyncBridge />
+                            {/* Header (Navbar) */}
+                            <main className="grow flex flex-col">
+                                {children}
+                            </main>
+                            {/* Footer */}
+                            <Toaster />
+                            <MobileFabs />
+                        </ShopStoreProvider>
+                    </MotionProvider>
                 </NextIntlClientProvider>
             </body>
         </html>

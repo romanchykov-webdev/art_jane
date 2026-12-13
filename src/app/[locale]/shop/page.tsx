@@ -2,7 +2,7 @@ import { ProductCard } from '@/components/shared/shop/product-card/product-card'
 import { prisma } from '@/lib/prisma';
 import { cn } from '@/lib/utils';
 import { Link, redirect } from '@/i18n/navigation';
-import { type Locale } from 'next-intl';
+import { requireLocale } from '@/i18n/locale';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,10 +14,11 @@ export default async function ShopPage({
     params,
     searchParams,
 }: {
-    params: Promise<{ locale: Locale }>;
+    params: Promise<{ locale: string }>;
     searchParams: Promise<SearchParams>;
 }) {
-    const { locale } = await params;
+    // Язык идёт в `redirect` — сначала проверка: незнакомый получает 404.
+    const locale = requireLocale((await params).locale);
     const resolvedParams = await searchParams;
     const rawCategory = resolvedParams.category;
 

@@ -1,6 +1,6 @@
 import { NotFoundView } from '@/components/shared/not-found-view';
 import { routing } from '@/i18n/routing';
-import { interFont, janeFont } from '@/lib/fonts';
+import { fontVariables } from '@/lib/fonts';
 import type { Metadata } from 'next';
 import { NextIntlClientProvider } from 'next-intl';
 import './globals.css';
@@ -19,10 +19,11 @@ export const metadata: Metadata = {
 
 export default function GlobalNotFound() {
     return (
-        <html lang={routing.defaultLocale} className="scroll-smooth">
-            <body
-                className={`${interFont.variable} ${janeFont.variable} font-sans antialiased bg-background text-foreground min-h-screen flex flex-col`}
-            >
+        <html
+            lang={routing.defaultLocale}
+            className={`${fontVariables} scroll-smooth`}
+        >
+            <body className="font-sans antialiased bg-background text-foreground min-h-screen flex flex-col">
                 <NextIntlClientProvider locale={routing.defaultLocale}>
                     <main className="grow flex flex-col">
                         <NotFoundView />

@@ -3,6 +3,9 @@
         "metadata": {
             "title": "Jane Art | Кастомная одежда",
             "description": "Уникальная одежда ручной росписи"
+        },
+        "actions": {
+            "close": "Закрыть"
         }
     }
 }

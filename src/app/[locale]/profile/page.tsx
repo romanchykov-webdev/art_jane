@@ -1,7 +1,7 @@
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { redirect } from '@/i18n/navigation';
-import { type Locale } from 'next-intl';
+import { requireLocale } from '@/i18n/locale';
 import { headers as getHeaders } from 'next/headers';
 
 import { LogoGoHome } from '@/components/shared/logo-go-home';
@@ -11,9 +11,10 @@ import { ProfileTabs } from '@/components/shared/profile/profile-tabs';
 export default async function ProfilePage({
     params,
 }: {
-    params: Promise<{ locale: Locale }>;
+    params: Promise<{ locale: string }>;
 }) {
-    const { locale } = await params;
+    // Язык идёт в `redirect` — сначала проверка: незнакомый получает 404.
+    const locale = requireLocale((await params).locale);
 
     // 1. Проверка сессии на сервере
     const session = await auth.api.getSession({
