@@ -1,8 +1,11 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
+import { useState } from 'react';
+
+import type { ProductStatus } from '@/generated/prisma';
 import { StorageFolder } from '@/lib/supabase-paths';
 import { cn } from '@/lib/utils';
-import { useState } from 'react';
 
 // Импортируем наших "детей"
 // import { GlassToggle } from './glass-toggle';
@@ -15,6 +18,8 @@ import { Box, ImageIcon } from 'lucide-react';
 interface ProductGalleryProps {
     images: string[];
     title: string;
+    /** Бейдж на фото: продана — красный, забронирована — янтарный (`b30`). */
+    status: ProductStatus;
     hasThreeSixty?: boolean;
     sequenceFolder?: StorageFolder;
     sequenceFrameCount?: number;
@@ -23,10 +28,13 @@ interface ProductGalleryProps {
 export function ProductGallery({
     images,
     title,
+    status,
     hasThreeSixty = false,
     sequenceFolder,
     sequenceFrameCount,
 }: ProductGalleryProps) {
+    const t = useTranslations('product.gallery');
+    const tStatus = useTranslations('shop.card');
     const [activeTab, setActiveTab] = useState<'photo' | '3d'>('photo');
     const [is3dInitialized, setIs3dInitialized] = useState(false);
 
@@ -37,12 +45,12 @@ export function ProductGallery({
     const tabs = [
         {
             id: 'photo',
-            label: 'PHOTO', // Сделали заглавными для эстетики (как на скрине)
+            label: t('photo'),
             icon: <ImageIcon className="w-4 h-4" />,
         },
         {
             id: '3d',
-            label: '360°', // Красивый знак градусов
+            label: t('threeSixty'),
             icon: <Box className="w-4 h-4" />,
             disabled: !is3dAvailable,
         },
@@ -56,9 +64,27 @@ export function ProductGallery({
     };
 
     return (
-        <div className="relative flex flex-col gap-4 w-full">
+        // Снизу — место под вкладки, свисающие с фото на 44 px (`b29`).
+        <div className="relative mb-14 flex w-full flex-col gap-4 sm:mb-16">
             <div className="relative">
-                <div className="md:sticky md:top-24 aspect-3/4 w-full rounded-2xl overflow-hidden bg-muted relative shadow-even-lg group">
+                <div className="md:sticky md:top-24 aspect-3/4 w-full rounded-2xl overflow-hidden bg-well relative group">
+                    {/* Статус — в углу фото, угол повторяет скругление. */}
+                    {status !== 'AVAILABLE' && (
+                        <span
+                            data-testid="product-badge"
+                            className={cn(
+                                'pr-badge z-30 font-jane',
+                                status === 'SOLD'
+                                    ? 'pr-badge--sold'
+                                    : 'pr-badge--hold'
+                            )}
+                        >
+                            {status === 'SOLD'
+                                ? tStatus('sold')
+                                : tStatus('reserved')}
+                        </span>
+                    )}
+
                     {/* РЕЖИМ: ФОТО */}
                     <div
                         className={cn(

@@ -22,6 +22,12 @@ import { CardPhoto, type Side } from './card-photo';
  * наличии; в корзине и в избранном; продана; забронирована. У недоступной
  * вещи вместо кнопки — подпись, сердце работает всегда: закладка — не
  * покупка.
+ *
+ * Доводка задачи 26 (решение владельца 13 декабря): карточка тянется на
+ * всю ячейку сетки (`h-full w-full` — и в сетке, и во flex-обёртке
+ * «Показать все»), поэтому кнопки в ряду стоят на одной высоте у низа
+ * карточки при любой длине названия. Корзина (или подпись статуса) и
+ * сердце — по половине ширины.
  */
 export function ProductCard({ product, priority = false }: ProductCardProps) {
     const t = useTranslations('shop.card');
@@ -89,7 +95,7 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
               : null;
 
     return (
-        <article className="group/card flex flex-col overflow-hidden rounded-2xl shadow-[var(--g-shade)]">
+        <article className="group/card flex h-full w-full flex-col overflow-hidden rounded-2xl shadow-[var(--g-shade)]">
             <CardPhoto
                 href={`/product/${product.slug}`}
                 title={product.title}
@@ -127,13 +133,13 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
                     </span>
                 </div>
 
-                <div className="mt-auto flex gap-2">
+                <div className="mt-auto grid grid-cols-2 gap-2">
                     {status === null ? (
                         <Button
                             variant={isInCart ? 'outline' : 'default'}
                             aria-pressed={isInCart}
                             onClick={() => toggleCart()}
-                            className="flex-1"
+                            className="w-full"
                         >
                             {isInCart ? t('inCart') : t('addToCart')}
                         </Button>
@@ -141,7 +147,7 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
                         <span
                             data-testid="card-status"
                             className={cn(
-                                'inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border font-jane text-xs tracking-widest uppercase',
+                                'inline-flex h-11 min-w-0 items-center justify-center gap-2 rounded-lg border px-2 text-center font-jane text-xs tracking-widest uppercase',
                                 state.kind === 'reserved'
                                     ? 'border-acc/36 bg-acc/14 text-acc-text'
                                     : 'border-danger-line bg-danger-soft text-danger'
@@ -153,7 +159,7 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
 
                     <Button
                         variant={isFavorite ? 'default' : 'outline'}
-                        size="icon"
+                        className="w-full"
                         aria-pressed={isFavorite}
                         aria-label={
                             isFavorite ? t('favoriteRemove') : t('favoriteAdd')

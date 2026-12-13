@@ -36,13 +36,6 @@ export function useProductActions(
     const isFavorite = isMounted ? isFavoriteRaw : false;
 
     const isAvailable = product.status === 'AVAILABLE';
-    // Fallback 'UNAVAILABLE' добавлен для защиты от пустых кнопок при новых статусах
-    const statusLabel =
-        product.status === 'SOLD'
-            ? 'SOLD OUT'
-            : product.status === 'RESERVED'
-              ? 'RESERVED'
-              : 'UNAVAILABLE';
 
     const toggleCart = (e?: React.MouseEvent) => {
         e?.stopPropagation();
@@ -76,7 +69,6 @@ export function useProductActions(
         isInCart,
         isFavorite,
         isAvailable,
-        statusLabel,
         toggleCart,
         toggleFavorite,
     };
