@@ -1,107 +1,106 @@
-import { formatPrice } from '@/lib/utils';
-import { StoreProduct } from '@/types/product';
-import { Heart, Loader2, X } from 'lucide-react';
+'use client';
+
+import { X } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
 import Image from 'next/image';
-import { Link } from '@/i18n/navigation';
 import { useState } from 'react';
+
+import { Link } from '@/i18n/navigation';
+import { cn } from '@/lib/utils';
+import { StoreProduct } from '@/types/product';
 
 interface SheetItemCardProps {
     item: StoreProduct;
     onRemove: () => void;
-    type: 'favorite' | 'cart';
-
+    /** Подпись кнопки удаления: «Убрать из корзины» / «…из избранного». */
+    removeLabel: string;
+    /** Действие перед кнопкой удаления: «В корзину» или бейдж статуса. */
     actionSlot?: React.ReactNode;
+    /** `li` — в списке шторки; профиль кладёт строку в сетку `div`. */
+    as?: 'li' | 'div';
 }
 
+/**
+ * Строка шторки корзины и избранного (листы `b26`, `b27`): ниша внутри
+ * стеклянной шторки — стекло поверх стекла запрещено. Фото 84 × 112
+ * (68 × 92 ниже 640), название, размер, внизу цена и действия. Кнопка
+ * удаления нейтральная (`.ds-x`): убрать вещь — рутинное и обратимое
+ * действие, красный в языке проекта значит потерю навсегда.
+ */
 export function SheetItemCard({
     item,
     onRemove,
+    removeLabel,
     actionSlot,
-    type,
+    as: Row = 'div',
 }: SheetItemCardProps) {
-    const Icon = type === 'favorite' ? Heart : X;
-
+    const t = useTranslations('common.sheet');
+    const format = useFormatter();
     const [isImageLoading, setIsImageLoading] = useState(true);
+
     return (
-        <div className="flex gap-4 group border border-gray-400 rounded-2xl p-2 shadow-even-sm hover:shadow-even-md transition-all duration-300">
-            {/* КАРТИНКА  */}
+        <Row className="niche flex gap-3.5 rounded-2xl p-2.5">
             <Link
                 href={`/product/${item.slug}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 tabIndex={-1}
                 aria-hidden="true"
-                className="relative w-24 h-32 rounded-xl overflow-hidden bg-white/5 shrink-0 border border-white/10 block"
+                className="relative block h-23 w-17 flex-none overflow-hidden rounded-xl bg-well sm:h-28 sm:w-21"
             >
-                {/* Лоадер */}
-                {isImageLoading && (
-                    <Loader2 className="w-5 h-5 animate-spin absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-white/50 z-0" />
-                )}
-
-                {/* Изображение*/}
                 <Image
                     src={item.thumbnailFront}
-                    alt={item.title}
+                    alt=""
                     fill
-                    sizes="96px"
+                    sizes="84px"
                     onLoad={() => setIsImageLoading(false)}
-                    className={`object-cover transition-all duration-500 z-10 ${
-                        isImageLoading
-                            ? 'opacity-0 scale-95'
-                            : 'opacity-100 group-hover:scale-105'
-                    }`}
+                    className={cn(
+                        'object-cover transition-opacity duration-500',
+                        isImageLoading ? 'opacity-0' : 'opacity-100'
+                    )}
                 />
             </Link>
 
-            {/* ИНФО О ТОВАРЕ */}
-            <div className="flex flex-col justify-between py-1 flex-1">
-                <div>
-                    <div className="flex justify-between items-start gap-2">
-                        {/* НАЗВАНИЕ  */}
-                        <Link
-                            href={`/product/${item.slug}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="hover:text-gray-300 transition-colors"
-                        >
-                            <h3 className="font-jane text-lg leading-tight line-clamp-2">
-                                {item.title}
-                            </h3>
-                        </Link>
+            <div className="flex min-w-0 flex-1 flex-col">
+                <Link
+                    href={`/product/${item.slug}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-jane text-[15px] leading-[1.3] text-t-1 transition-colors hover:text-acc-text sm:text-base"
+                >
+                    {item.title}
+                </Link>
+                {item.size && (
+                    <p className="mt-1.5 text-[12.5px] text-t-3">
+                        {t('size', { size: item.size })}
+                    </p>
+                )}
 
-                        {/* КНОПКА УДАЛЕНИЯ */}
+                <div className="mt-auto flex items-center justify-between gap-2.5 pt-2.5 max-sm:flex-wrap">
+                    <span className="num text-base font-semibold text-t-1">
+                        {format.number(item.price / 100, {
+                            style: 'currency',
+                            currency: 'EUR',
+                            minimumFractionDigits: 0,
+                            maximumFractionDigits: 2,
+                        })}
+                    </span>
+                    <span className="flex items-center gap-2">
+                        {actionSlot}
                         <button
+                            type="button"
                             onClick={onRemove}
-                            className="text-red-200 hover:text-rose-500 transition-colors p-1 border border-red-200 rounded-full cursor-pointer shrink-0"
-                            aria-label={
-                                type === 'favorite'
-                                    ? 'Remove from collection'
-                                    : 'Remove from cart'
-                            }
+                            aria-label={removeLabel}
+                            className="ds-x"
                         >
-                            {/* aria-hidden="true" прячет иконку, так как label уже всё объясняет */}
-                            <Icon
-                                className="w-5 h-5 fill-red-500"
+                            <X
+                                className="h-[15px] w-[15px]"
                                 aria-hidden="true"
                             />
                         </button>
-                    </div>
-                    {item.size && (
-                        <p className="text-gray-400 text-sm mt-1">
-                            Size: {item.size}
-                        </p>
-                    )}
-                </div>
-
-                {/* ЦЕНА И СЛОТ ДЛЯ КНОПОК */}
-                <div className="flex items-center justify-between mt-4">
-                    <p className="font-medium text-lg">
-                        {formatPrice(item.price)}
-                    </p>
-                    {/* Рендерим переданную кнопку (если она есть) */}
-                    {actionSlot && <div>{actionSlot}</div>}
+                    </span>
                 </div>
             </div>
-        </div>
+        </Row>
     );
 }

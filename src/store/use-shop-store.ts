@@ -4,7 +4,6 @@ import {
     toggleFavoriteAction,
 } from '@/actions/shop-actions';
 import { StoreProduct } from '@/types/product';
-import { toast } from 'sonner';
 import { createStore } from 'zustand/vanilla';
 
 const sameIds = (a: StoreProduct[], b: StoreProduct[]) =>
@@ -33,7 +32,20 @@ export const defaultShopState: ShopState = {
     favorites: [],
 };
 
-export const createShopStore = (initState: ShopState = defaultShopState) => {
+/**
+ * Ошибка сервера, о которой стор сообщает покупателю. Текст — в словаре
+ * (`common.toast`), а стор живёт вне React и словаря не видит: показ
+ * отдаёт тому, кто его создал (`shop-store-provider.tsx`).
+ */
+export type ShopError =
+    | 'syncFailed'
+    | 'removeFromCartFailed'
+    | 'removeFromFavoritesFailed';
+
+export const createShopStore = (
+    initState: ShopState = defaultShopState,
+    onError: (error: ShopError) => void = () => {}
+) => {
     return createStore<ShopStore>()((set, get) => ({
         ...initState,
 
@@ -58,7 +70,7 @@ export const createShopStore = (initState: ShopState = defaultShopState) => {
                     set(state => ({
                         cart: state.cart.filter(item => item.id !== product.id),
                     }));
-                toast.error('Ошибка синхронизации с сервером');
+                onError('syncFailed');
                 throw error;
             }
         },
@@ -78,7 +90,7 @@ export const createShopStore = (initState: ShopState = defaultShopState) => {
                 console.error('[REMOVE_CART_ERROR]', error);
                 if (itemToRestore)
                     set(state => ({ cart: [...state.cart, itemToRestore] }));
-                toast.error('Ошибка удаления из корзины');
+                onError('removeFromCartFailed');
                 throw error;
             }
         },
@@ -111,7 +123,7 @@ export const createShopStore = (initState: ShopState = defaultShopState) => {
             } catch (error) {
                 console.error('[REMOVE_MANY_CART_ERROR]', error);
                 set(state => ({ cart: [...state.cart, ...itemsToRestore] }));
-                toast.error('Ошибка удаления из корзины');
+                onError('removeFromCartFailed');
                 throw error;
             }
         },
@@ -144,7 +156,7 @@ export const createShopStore = (initState: ShopState = defaultShopState) => {
                             item => item.id !== product.id
                         ),
                     }));
-                toast.error('Ошибка синхронизации с сервером');
+                onError('syncFailed');
                 throw error;
             }
         },
@@ -168,7 +180,7 @@ export const createShopStore = (initState: ShopState = defaultShopState) => {
                     set(state => ({
                         favorites: [...state.favorites, itemToRestore],
                     }));
-                toast.error('Ошибка удаления из избранного');
+                onError('removeFromFavoritesFailed');
                 throw error;
             }
         },

@@ -1,10 +1,12 @@
 'use client';
 import {
+    type ShopError,
     type ShopState,
     type ShopStore,
     type ShopStoreApi,
     createShopStore,
 } from '@/store/use-shop-store';
+import { useTranslations } from 'next-intl';
 import {
     type ReactNode,
     createContext,
@@ -12,6 +14,7 @@ import {
     useEffect,
     useState,
 } from 'react';
+import { toast } from 'sonner';
 import { useStore } from 'zustand';
 const ShopStoreContext = createContext<ShopStoreApi | undefined>(undefined);
 interface ShopStoreProviderProps {
@@ -22,8 +25,17 @@ export function ShopStoreProvider({
     children,
     initialState,
 }: ShopStoreProviderProps) {
+    // Ошибки сервера — красным тостом из словаря. Стор создаётся один раз и
+    // запоминает перевод первого рендера: язык живёт в адресе (`/ru/…`), его
+    // смена перемонтирует `[locale]/layout.tsx` вместе с этим провайдером.
+    const t = useTranslations('common.toast');
+
     // Ленивый инициализатор: стор создаётся один раз, значение можно читать в рендере.
-    const [store] = useState(() => createShopStore(initialState));
+    const [store] = useState(() =>
+        createShopStore(initialState, (error: ShopError) => {
+            toast.error(t(error));
+        })
+    );
 
     // Ресинкируем стор при каждом изменении initialState (навигация, revalidatePath).
     // initStore идемпотентен — при совпадении id не создаёт лишних ре-рендеров.

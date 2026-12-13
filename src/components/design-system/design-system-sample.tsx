@@ -2,9 +2,8 @@
 
 import {
     Heart,
+    CircleAlert,
     CircleCheck,
-    Info,
-    OctagonX,
     TriangleAlert,
     X,
     ChevronLeft,
@@ -1000,7 +999,7 @@ function Toasts() {
         ],
         [
             'err',
-            OctagonX,
+            CircleAlert,
             'Не удалось сохранить',
             'Проверьте соединение и повторите',
         ],
@@ -1010,7 +1009,12 @@ function Toasts() {
             'Вещь забронирована',
             'Бронь держится 30 минут',
         ],
-        ['info', Info, 'Ссылка скопирована', 'Можно отправить подруге'],
+        [
+            'info',
+            X,
+            'Убрали из корзины',
+            'Нейтрально: человек сам нажал «убрать»',
+        ],
     ] as const;
 
     return (

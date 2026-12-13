@@ -1,7 +1,7 @@
 'use server';
 
 import { auth } from '@/lib/auth';
-import { getOrCreateGuestId } from '@/lib/guest';
+import { getGuestId, getOrCreateGuestId } from '@/lib/guest';
 import { mapToStoreProduct } from '@/lib/mappers';
 import { prisma } from '@/lib/prisma';
 import { StoreProduct } from '@/types/product';
@@ -179,7 +179,15 @@ export async function getShopState(): Promise<{
     favorites: StoreProduct[];
 }> {
     try {
-        const { userId, guestId } = await getIdentity();
+        // Только чтение: зовётся из `[locale]/layout.tsx` во время отрисовки,
+        // а там Next запрещает писать куки (задача 27). Куку гостя ставит
+        // `src/proxy.ts` на первый ответ; в самом первом запросе её ещё нет —
+        // значит, и корзины нет.
+        const session = await auth.api.getSession({ headers: await headers() });
+        const userId = session?.user?.id ?? null;
+        const guestId = userId ? null : await getGuestId();
+        if (!userId && !guestId) return { cart: [], favorites: [] };
+
         const whereClause = userId ? { userId } : { guestId: guestId! };
 
         const [cartData, favoritesData] = await Promise.all([
