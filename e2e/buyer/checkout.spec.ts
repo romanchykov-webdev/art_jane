@@ -25,9 +25,12 @@ async function gotoSynced(page: Page, url: string) {
     await synced;
 }
 
-/** Кнопка корзины в карточке — `aria-disabled` есть только у неё. */
+/**
+ * Кнопка корзины в карточке (`article`, задача 25): «В корзину» или «В
+ * корзине». У проданной и забронированной вещи кнопки нет — там подпись.
+ */
 const cartButtonIn = (page: Page, title?: string) => {
-    const card = page.locator('[data-slot="card"]').filter(
+    const card = page.locator('article').filter(
         title
             ? {
                   has: page.getByRole('heading', {
@@ -35,11 +38,16 @@ const cartButtonIn = (page: Page, title?: string) => {
                       exact: true,
                   }),
               }
-            : { has: page.locator('button[aria-disabled="false"]') }
+            : {
+                  has: page.getByRole('button', { name: 'В корзину' }),
+                  // Не вещи спеков витрины: соседний спек удалит их посреди
+                  // этого (`e2e/storefront-db.ts`).
+                  hasNot: page.getByRole('heading', { name: /^E2E / }),
+              }
     );
     return {
         card: card.first(),
-        button: card.first().locator('button[aria-disabled][aria-pressed]'),
+        button: card.first().getByRole('button', { name: /^В корзин(у|е)$/ }),
     };
 };
 

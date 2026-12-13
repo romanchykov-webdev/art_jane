@@ -1,30 +1,35 @@
+import type { ComponentProps } from 'react';
+
 import { cn } from '@/lib/utils';
-interface UnitsCounterProps {
+
+interface UnitsCounterProps extends ComponentProps<'span'> {
     units: number;
-    classWrapper?: string;
-    classUnits?: string;
+    className?: string;
+    /** На активной пилюле счётчик тёмный, чтобы не слиться с янтарём. */
+    inverted?: boolean;
 }
 
+/**
+ * Счётчик вещей в категории — на пилюле липкого меню и у заголовка секции
+ * (`.hm-count`, лист `b33`): янтарная таблетка с бликом по верхней грани.
+ */
 export function UnitsCounter({
     units,
-    classWrapper,
-    classUnits,
+    className,
+    inverted,
+    ...props
 }: UnitsCounterProps) {
     return (
         <span
             className={cn(
-                'bg-gray-200 w-4 h-4 rounded-full flex items-center justify-center shadow-sm  shadow-black/90 absolute -top-2 -right-5 transition-all duration-300',
-                classWrapper
+                'num absolute inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-pill px-1.25 font-sans text-[10.5px] font-bold tracking-normal',
+                'shadow-[0_1px_3px_rgba(69,42,8,0.28),inset_0_1px_0_rgba(255,255,255,0.45)]',
+                inverted ? 'bg-t-1 text-sub-base' : 'bg-acc text-acc-on',
+                className
             )}
+            {...props}
         >
-            <span
-                className={cn(
-                    'text-xs text-amber-500 text-shadow-sm transition-all duration-300 font-jane',
-                    classUnits
-                )}
-            >
-                {units}
-            </span>
+            {units}
         </span>
     );
 }

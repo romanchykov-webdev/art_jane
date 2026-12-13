@@ -678,6 +678,41 @@
         color: var(--danger);
     }
 
+    /* ── статус на фотографии вещи (`b31`, `b29`, `b30`) ──
+       Лежит в верхнем левом углу фото. Верхний левый угол повторяет
+       скругление карточки (`--r-xl`): квадратный угол срезал бы её. */
+    .pr-badge {
+        position: absolute;
+        left: 0;
+        top: 0;
+        z-index: 10;
+        height: 40px;
+        padding: 0 22px;
+        display: inline-flex;
+        align-items: center;
+        border-radius: var(--r-xl) 0 var(--r-lg) 0;
+        font-size: 13px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        backdrop-filter: blur(14px) saturate(160%);
+    }
+
+    .pr-badge--sold {
+        background: color-mix(in srgb, var(--danger) 58%, transparent);
+        color: #fff;
+        border-right: 1px solid
+            color-mix(in srgb, var(--danger) 30%, transparent);
+        border-bottom: 1px solid
+            color-mix(in srgb, var(--danger) 30%, transparent);
+    }
+
+    .pr-badge--hold {
+        background: color-mix(in srgb, var(--acc) 62%, transparent);
+        color: #3b2504;
+        border-right: 1px solid rgba(255, 255, 255, 0.4);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.4);
+    }
+
     /* ── галочка ──
        Коробка 22 × 22 — ниша, как поле: «сюда вводят». Отмеченная —
        выступ, как активная вкладка: выбранное всегда выступает. Круглая

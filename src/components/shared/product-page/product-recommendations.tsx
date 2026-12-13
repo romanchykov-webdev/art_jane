@@ -1,5 +1,6 @@
 import { ProductCard } from '@/components/shared/shop/product-card/product-card';
 import { prisma } from '@/lib/prisma';
+import { productCardSelect } from '@/lib/product-card-select';
 
 interface ProductRecommendationsProps {
     categoryId: string | null;
@@ -33,18 +34,7 @@ export async function ProductRecommendations({
         where: {
             id: { in: ids },
         },
-        select: {
-            id: true,
-            title: true,
-            slug: true,
-            price: true,
-            status: true,
-            thumbnailFront: true,
-            thumbnailBack: true,
-            size: true,
-            favoriteCount: true,
-            category: { select: { name: true } },
-        },
+        select: productCardSelect,
     });
 
     if (recommendedProducts.length === 0) return null;

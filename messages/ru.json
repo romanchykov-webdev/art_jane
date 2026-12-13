@@ -6,6 +6,42 @@
         },
         "actions": {
             "close": "Закрыть"
+        },
+        "brand": {
+            "slogan": "Arte da indossare"
+        }
+    },
+    "shop": {
+        "archive": {
+            "title": "Архив",
+            "subtitle": "Каждая вещь существует в единственном экземпляре. Проданное остаётся в архиве — как след, а не как товар.",
+            "filters": "Категории",
+            "all": "Все",
+            "emptyCategory": "В этой категории пока нет вещей.",
+            "resetFilter": "Сбросить фильтр"
+        },
+        "home": {
+            "empty": "Архив пока пуст. Новые работы скоро появятся.",
+            "categories": "Категории"
+        },
+        "section": {
+            "showAll": "Показать все ({count})",
+            "collapse": "Свернуть",
+            "loadMore": "Загрузить ещё ({count})",
+            "loading": "Загрузка…",
+            "loadError": "Не удалось загрузить вещи"
+        },
+        "card": {
+            "addToCart": "В корзину",
+            "inCart": "В корзине",
+            "sold": "Продана",
+            "reserved": "Забронирована",
+            "reservedUntil": "Бронь до {time}",
+            "size": "Размер: {size}",
+            "favoriteAdd": "В избранное",
+            "favoriteRemove": "Убрать из избранного",
+            "otherSide": "Другая сторона",
+            "backAlt": "{title}, спина"
         }
     }
 }

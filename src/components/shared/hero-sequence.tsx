@@ -7,6 +7,7 @@ import {
     getStoragePublicUrl,
     StorageFolder,
 } from '@/lib/supabase-paths';
+import { useTranslations } from 'next-intl';
 import { useCallback } from 'react';
 import { Logo } from './logo';
 
@@ -16,6 +17,8 @@ interface HeroSequenceProps {
 }
 
 export const HeroSequence = ({ folderName, frameCount }: HeroSequenceProps) => {
+    const t = useTranslations('common.brand');
+
     // 1. Настраиваем получение URL кадров
     const getFrameUrl = useCallback(
         (index: number, breakpoint: DeviceBreakpoint) => {
@@ -39,8 +42,11 @@ export const HeroSequence = ({ folderName, frameCount }: HeroSequenceProps) => {
         <section ref={trackRef} className="relative w-full h-[400vh]">
             <div className="sticky top-0 h-screen w-full overflow-hidden flex flex-col items-center justify-center">
                 {/* Логотип  */}
+                {/* Логотип и слоган — цвет, разрядка и мягкая тень по b33,
+                    размеры кода: лист рисует героя в уменьшенном окне
+                    (решение владельца 13 декабря). */}
                 <Logo
-                    className="absolute left-0 right-0 top-4 md:top-8"
+                    className="absolute left-0 right-0 top-4 md:top-8 [&>span]:tracking-[0.14em] [&>span]:text-shadow-[0_3px_12px_rgb(0_0_0/0.16)]"
                     size="lg"
                 />
 
@@ -59,8 +65,8 @@ export const HeroSequence = ({ folderName, frameCount }: HeroSequenceProps) => {
                         isLoaded ? 'opacity-100' : 'opacity-0'
                     }`}
                 >
-                    <h1 className="absolute bottom-8 md:bottom-12 left-0 right-0 z-20 text-2xl md:text-4xl lg:text-6xl text-center text-zinc-500 tracking-widest text-shadow-lg/30 font-jane">
-                        Arte da indossare
+                    <h1 className="absolute bottom-8 md:bottom-12 left-0 right-0 z-20 text-2xl md:text-4xl lg:text-6xl text-center text-zinc-500 tracking-[0.16em] text-shadow-[0_3px_12px_rgb(0_0_0/0.12)] font-jane">
+                        {t('slogan')}
                     </h1>
                 </div>
             </div>
