@@ -169,6 +169,17 @@ function serverAction(page: Page) {
     );
 }
 
+/** Дождаться, пока анимации появления плавающей кнопки закончатся. */
+async function settled(button: Locator) {
+    await button.evaluate(el =>
+        Promise.all(
+            (el.closest('.fixed') ?? el)
+                .getAnimations({ subtree: true })
+                .map(a => a.finished)
+        )
+    );
+}
+
 function toast(page: Page, text: string) {
     return page.locator('[data-sonner-toast]').filter({ hasText: text });
 }
@@ -368,6 +379,12 @@ test.describe('кнопки на телефоне', () => {
 
         const cart = page.getByRole('button', { name: 'Корзина, 2 вещи' });
         const fav = page.getByRole('button', { name: 'Избранное, 3 вещи' });
+        // Кнопки въезжают снизу (`slide-in-from-bottom`, 300 мс). Мерить —
+        // в покое: два `boundingBox` подряд на медленной машине (CI)
+        // попадают в разные кадры анимации, и кнопки «расходятся» на
+        // 0,5–1,3 px (доводка после CI, 14 декабря).
+        await settled(cart);
+        await settled(fav);
         const c = (await cart.boundingBox())!;
         const f = (await fav.boundingBox())!;
 
@@ -375,9 +392,10 @@ test.describe('кнопки на телефоне', () => {
         expect(c.height).toBe(56);
         expect(f.width).toBe(56);
         expect(f.height).toBe(56);
-        // Отступы от краёв и от низа — одинаковые.
+        // Отступы от краёв и от низа — одинаковые: 18 от края и от низа.
         expect(f.x).toBeCloseTo(390 - (c.x + c.width), 0);
         expect(f.y).toBeCloseTo(c.y, 0);
+        expect(c.y + c.height).toBeCloseTo(844 - 18, 0);
 
         // Число — в правом верхнем углу, а не поверх значка.
         const badge = (await cart
