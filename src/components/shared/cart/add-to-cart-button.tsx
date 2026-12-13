@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { useProductActions } from '@/hooks/use-product-actions';
 import { cn } from '@/lib/utils';
 import { StoreProduct } from '@/types/product';
+import { useTranslations } from 'next-intl';
 import React from 'react';
 
 interface AddToCartButtonProps
@@ -22,11 +23,14 @@ export function AddToCartButton({
     size = 'sm',
     ...props
 }: AddToCartButtonProps) {
-    const { isInCart, isAvailable, statusLabel, toggleCart } =
-        useProductActions(product, {
-            isInsideLink,
-            onToggleCart,
-        });
+    // Подписи статуса — из словаря (задача 26); вид кнопки и остальные
+    // надписи переделают шторка избранного (задача 27) и профиль (К5).
+    const t = useTranslations('shop.card');
+    const statusLabel = product.status === 'SOLD' ? t('sold') : t('reserved');
+    const { isInCart, isAvailable, toggleCart } = useProductActions(product, {
+        isInsideLink,
+        onToggleCart,
+    });
 
     if (!isAvailable) {
         return (

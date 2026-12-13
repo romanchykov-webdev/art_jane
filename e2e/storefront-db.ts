@@ -24,6 +24,13 @@ export interface Storefront {
         held: string;
         stale: string;
     };
+    /** Адреса страниц вещей — для спеков страницы товара (задача 26). */
+    slugs: {
+        available: string;
+        sold: string;
+        held: string;
+        stale: string;
+    };
     /** Окончание живой брони — для сверки времени на карточке. */
     heldUntil: Date;
 }
@@ -40,10 +47,24 @@ export function createStorefront(): Promise<Storefront> {
 
     const titles = {
         available: `${name} В продаже`,
-        sold: `${name} Продана`,
+        // Длинное — сценарий 6 задачи 26: в каталоге на 1440 название
+        // займёт три строки, а соседнее «В продаже» — одну.
+        sold: `${name} Продана — длинное название вещи, которое в карточке каталога займёт три строки`,
         held: `${name} Бронь`,
         stale: `${name} Бронь истекла`,
     };
+
+    const slugs = {
+        available: `${slug}-available`,
+        sold: `${slug}-sold`,
+        held: `${slug}-held`,
+        stale: `${slug}-stale`,
+    };
+
+    // Время создания — с шагом в секунду: каталог сортирует по нему, и
+    // порядок «в продаже, продана, бронь, истёкшая» становится твёрдым.
+    // Первые три — один ряд каталога на 1440 (сценарий 6 задачи 26).
+    const created = (i: number) => new Date(Date.now() - i * 1000);
 
     return withPrisma(async prisma => {
         const category = await prisma.category.create({
@@ -66,33 +87,37 @@ export function createStorefront(): Promise<Storefront> {
                 {
                     ...base,
                     title: titles.available,
-                    slug: `${slug}-available`,
+                    slug: slugs.available,
+                    createdAt: created(0),
                     status: 'AVAILABLE',
                 },
                 {
                     ...base,
                     title: titles.sold,
-                    slug: `${slug}-sold`,
+                    slug: slugs.sold,
+                    createdAt: created(1),
                     status: 'SOLD',
                 },
                 {
                     ...base,
                     title: titles.held,
-                    slug: `${slug}-held`,
+                    slug: slugs.held,
+                    createdAt: created(2),
                     status: 'RESERVED',
                     reservedUntil: heldUntil,
                 },
                 {
                     ...base,
                     title: titles.stale,
-                    slug: `${slug}-stale`,
+                    slug: slugs.stale,
+                    createdAt: created(3),
                     status: 'RESERVED',
                     reservedUntil: expired,
                 },
             ],
         });
 
-        return { category: { slug, name }, titles, heldUntil };
+        return { category: { slug, name }, titles, slugs, heldUntil };
     });
 }
 

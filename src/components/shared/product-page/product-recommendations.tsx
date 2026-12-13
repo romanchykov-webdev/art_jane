@@ -1,52 +1,36 @@
+import { getTranslations } from 'next-intl/server';
+
 import { ProductCard } from '@/components/shared/shop/product-card/product-card';
-import { prisma } from '@/lib/prisma';
-import { productCardSelect } from '@/lib/product-card-select';
+import { SIMILAR_ID } from '@/lib/product-page-actions';
+import type { ProductCardData } from '@/types/product';
 
 interface ProductRecommendationsProps {
-    categoryId: string | null;
-    currentProductId: string;
+    products: ProductCardData[];
 }
 
+/**
+ * «Похожие вещи» под страницей вещи (`b29`): заголовок по центру и сетка
+ * карточек 1 / 2 / 4. Подбор — `getSimilarProducts`; пустой список — блока
+ * нет, и плашка проданной не зовёт к нему (сценарий 3).
+ */
 export async function ProductRecommendations({
-    categoryId,
-    currentProductId,
+    products,
 }: ProductRecommendationsProps) {
-    if (!categoryId) return null;
+    if (products.length === 0) return null;
 
-    // ШАГ 1: База  выбирает 4 случайных ID.
-    const randomRecords = await prisma.$queryRaw<{ id: string }[]>`
-        SELECT id FROM "Product"
-        WHERE "categoryId" != ${categoryId}
-          AND status = 'AVAILABLE'
-          AND id != ${currentProductId}
-        ORDER BY RANDOM()
-        LIMIT 4;
-    `;
-
-    // Если база пустая или подходящих товаров нет
-    if (!randomRecords || randomRecords.length === 0) return null;
-
-    // Достаем массив ID
-    const ids = randomRecords.map(record => record.id);
-
-    // ШАГ 2: Достаем полные типизированные данные
-    const recommendedProducts = await prisma.product.findMany({
-        where: {
-            id: { in: ids },
-        },
-        select: productCardSelect,
-    });
-
-    if (recommendedProducts.length === 0) return null;
+    const t = await getTranslations('product');
 
     return (
-        <section className="border-t border-border pt-16 mt-8">
-            <h2 className="text-3xl font-bold tracking-tight uppercase font-jane mb-10 text-center">
-                Complete the Look
+        <section
+            id={SIMILAR_ID}
+            className="mt-16 scroll-mt-6 border-t border-well-line pt-12 lg:mt-24 lg:pt-16"
+        >
+            <h2 className="mb-10 text-center font-jane text-2xl tracking-[0.06em] text-t-1 uppercase sm:text-3xl">
+                {t('similar')}
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-10 px-2">
-                {recommendedProducts.map(recProduct => (
-                    <ProductCard key={recProduct.id} product={recProduct} />
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                {products.map(product => (
+                    <ProductCard key={product.id} product={product} />
                 ))}
             </div>
         </section>

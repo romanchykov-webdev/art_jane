@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, MoveHorizontal } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import Image from 'next/image';
 import { useState } from 'react';
 
@@ -11,6 +12,7 @@ interface PhotoViewerProps {
 }
 
 export function PhotoViewer({ images, title }: PhotoViewerProps) {
+    const t = useTranslations('product.gallery');
     const [currentIndex, setCurrentIndex] = useState(0);
     const [showHint, setShowHint] = useState(true);
 
@@ -52,7 +54,7 @@ export function PhotoViewer({ images, title }: PhotoViewerProps) {
                 >
                     <Image
                         src={images[currentIndex] || ''}
-                        alt={`${title} - view ${currentIndex + 1}`}
+                        alt={t('view', { title, n: currentIndex + 1 })}
                         fill
                         loading="eager"
                         priority
@@ -84,7 +86,7 @@ export function PhotoViewer({ images, title }: PhotoViewerProps) {
                                 >
                                     <MoveHorizontal className="w-8 h-8" />
                                     <span className="font-jane uppercase tracking-widest text-xs">
-                                        Swipe
+                                        {t('swipe')}
                                     </span>
                                 </motion.div>
                             </motion.div>
