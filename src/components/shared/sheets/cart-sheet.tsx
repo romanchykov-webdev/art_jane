@@ -59,7 +59,7 @@ export function CartSheet({ children, cartCount }: CartSheetProps) {
                             <SheetTrigger asChild>
                                 <Button
                                     variant="outline"
-                                    className="mt-2 rounded-full border-white/20 bg-transparent hover:bg-white/10 text-white"
+                                    className="mt-2 rounded-full border-white/20 bg-transparent hover:bg-white/10 text-white hover:text-white"
                                 >
                                     CONTINUE SHOPPING
                                 </Button>

@@ -11,7 +11,12 @@ import { cn } from '@/lib/utils';
  *
  * Варианты — по b0:
  * - `default` — основная, залитая акцентом (`.ds-btn--primary`);
- * - `outline` — вторичная, обводкой (`.ds-btn--ghost` на борде);
+ * - `outline` — вторичная, обводкой (`.ds-btn--ghost` на борде). Цвет
+ *   текста при наведении задан утилитой `hover:text-t-1`, а не в
+ *   `.ds-btn--ghost`: правило слоя `components` проигрывает любому цвету,
+ *   который вызов ставит сам (`text-white`), и белый текст оставался на
+ *   белом фоне наведения. Вызов, у которого и фон при наведении свой,
+ *   задаёт и свой `hover:text-*` — `cn` оставит последний;
  * - `danger` — опасная, красная (`.ds-btn--danger`);
  * - `destructive`, `secondary`, `ghost` и `link` — на b0 их нет, оставлены
  *   для старых экранов. `destructive` — прежняя бледно-красная заливка: ею
@@ -33,7 +38,7 @@ const buttonVariants = cva(
         variants: {
             variant: {
                 default: 'ds-btn--primary',
-                outline: 'ds-btn--ghost',
+                outline: 'ds-btn--ghost hover:text-t-1',
                 danger: 'ds-btn--danger',
                 destructive:
                     'bg-danger-soft text-danger hover:bg-danger/20 disabled:opacity-50',

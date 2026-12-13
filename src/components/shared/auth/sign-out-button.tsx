@@ -22,12 +22,11 @@ export function SignOutButton() {
         });
     };
 
+    // Цвета — из варианта `destructive`: красный `--danger` на бледной
+    // заливке, читается на любой карточке. Прежний `text-white/60` на
+    // светлой карточке профиля был почти не виден. Надпись переводится в К5.
     return (
-        <Button
-            variant="destructive"
-            onClick={handleSignOut}
-            className="text-white/60 hover:text-rose-500 hover:bg-rose-500/10 transition-all gap-2 rounded-full px-6 cursor-pointer flex items-center justify-center"
-        >
+        <Button variant="destructive" onClick={handleSignOut} className="px-6">
             SIGN OUT
         </Button>
     );

@@ -36,7 +36,7 @@ export function AddToCartButton({
                 aria-disabled="true"
                 className={cn(
                     'rounded-full font-jane text-xs tracking-wider transition-colors h-8 px-4',
-                    'bg-white/20 text-white opacity-50 cursor-not-allowed ',
+                    'bg-white/20 text-white hover:text-white opacity-50 cursor-not-allowed ',
                     className
                 )}
                 {...props}

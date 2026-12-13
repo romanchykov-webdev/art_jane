@@ -398,7 +398,8 @@
     }
 
     .raised,
-    .ds-seg-i[data-state='active'] {
+    .ds-seg-ink,
+    .ds-seg:not([data-ink]) .ds-seg-i[data-state='active'] {
         background: var(--acc);
         color: var(--acc-on);
         border: 1px solid var(--acc);
@@ -849,12 +850,42 @@
     /* ── вкладки-таблетки ──
        Полоса-ниша с выступом под выбранной вкладкой (лист «Вход и
        регистрация», `.ud-seg`). Высота вкладки 46. Выбранная вкладка
-       (`data-state="active"` от Radix) получает выступ — правило `.raised`. */
+       (`data-state="active"` от Radix) получает выступ — правило `.raised`,
+       которым рисуется переезжающий слой `.ds-seg-ink`. */
     .ds-seg {
+        position: relative;
+        isolation: isolate;
         display: flex;
         gap: 4px;
         padding: 4px;
         border-radius: var(--r-pill);
+    }
+
+    /* Выступ — отдельный слой под вкладками: `TabsList` ставит его по
+       месту выбранной вкладки и двигает при смене (`ui/tabs.tsx`). Слой
+       лежит под кнопками (`z-index: -1` внутри `isolation`), рисуется
+       правилом `.raised` выше. До постановки (`data-ink` ещё нет) он
+       скрыт, а выступ рисует сама выбранная вкладка. Переход снимает
+       общее правило `prefers-reduced-motion`. */
+    .ds-seg-ink {
+        position: absolute;
+        top: 0;
+        left: 0;
+        z-index: -1;
+        pointer-events: none;
+        visibility: hidden;
+    }
+
+    .ds-seg[data-ink] > .ds-seg-ink {
+        visibility: visible;
+        transition:
+            transform 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+            width 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+            height 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+
+    .ds-seg[data-ink] .ds-seg-i[data-state='active'] {
+        color: var(--acc-on);
     }
 
     .ds-seg-i {
