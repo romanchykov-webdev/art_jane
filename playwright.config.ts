@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { BUYER_STATE } from './e2e/buyer-user';
 
 export default defineConfig({
     // Спеки Playwright держим отдельно от src/: у vitest свой раннер, и в
@@ -19,7 +20,32 @@ export default defineConfig({
         trace: 'on-first-retry',
     },
 
-    projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+    // Гость и покупатель (задача 24). `chromium` — гость, как раньше; спеки
+    // под входом лежат в `e2e/buyer/`, он их не берёт. `buyer` идёт со
+    // входом тестового покупателя, которого перед прогоном регистрирует
+    // `setup`, а после удаляет `teardown` (`e2e/buyer-user.ts`).
+    projects: [
+        {
+            name: 'chromium',
+            use: { ...devices['Desktop Chrome'] },
+            testIgnore: /buyer\//,
+        },
+        {
+            name: 'setup',
+            testMatch: /buyer\.setup\.ts$/,
+            teardown: 'teardown',
+        },
+        {
+            name: 'teardown',
+            testMatch: /buyer\.teardown\.ts$/,
+        },
+        {
+            name: 'buyer',
+            testMatch: /buyer\/.*\.spec\.ts$/,
+            use: { ...devices['Desktop Chrome'], storageState: BUYER_STATE },
+            dependencies: ['setup'],
+        },
+    ],
 
     webServer: {
         // Именно build + start, а не `next dev`: во-первых, это ближе к тому,
