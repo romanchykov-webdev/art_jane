@@ -7,9 +7,14 @@ import { FavoriteSheet } from '../sheets/favorite-sheet';
 
 import { useShopStore } from '@/components/shop-store-provider';
 import { useHasMounted } from '@/hooks/use-has-mounted';
+import { useTranslations } from 'next-intl';
 import { CountBadge } from '../count-badge';
 
 export function NavActions() {
+    const t = useTranslations('common');
+    const tCart = useTranslations('cart');
+    const tFav = useTranslations('shop.favorites');
+
     // 1. Данные из глобального стора
     const cart = useShopStore(state => state.cart);
     const favorites = useShopStore(state => state.favorites);
@@ -27,9 +32,14 @@ export function NavActions() {
             <AuthDialog />
 
             {/* 2. ИЗБРАННОЕ  */}
-            <FavoriteSheet favCount={favCount} side="right">
+            <FavoriteSheet side="right">
                 <button
-                    aria-label="Add to favorites"
+                    type="button"
+                    aria-label={
+                        favCount > 0
+                            ? `${tFav('title')}, ${t('items', { count: favCount })}`
+                            : tFav('title')
+                    }
                     className={`hidden md:flex relative transition-colors duration-300 cursor-pointer ${
                         favCount > 0
                             ? 'text-acc-text'
@@ -45,9 +55,14 @@ export function NavActions() {
                 </button>
             </FavoriteSheet>
             {/* 3. КОРЗИНА  */}
-            <CartSheet cartCount={cartCount}>
+            <CartSheet>
                 <button
-                    aria-label="Add to cart"
+                    type="button"
+                    aria-label={
+                        cartCount > 0
+                            ? `${tCart('title')}, ${t('items', { count: cartCount })}`
+                            : tCart('title')
+                    }
                     className={`hidden md:flex relative transition-colors duration-300 cursor-pointer ${
                         cartCount > 0
                             ? 'text-acc-text'

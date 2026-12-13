@@ -2,11 +2,11 @@
 
 import { Ban, Clock, Heart } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
-import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { ProductStatus } from '@/generated/prisma';
 import { useProductActions } from '@/hooks/use-product-actions';
+import { useShopToasts } from '@/hooks/use-shop-toasts';
 import { SIMILAR_ID, getProductPageActions } from '@/lib/product-page-actions';
 import { cn } from '@/lib/utils';
 import { StoreProduct } from '@/types/product';
@@ -54,27 +54,14 @@ export function ProductInfo({ product, hasSimilar }: ProductInfoProps) {
         status: product.status,
     };
 
-    // Тосты — как были, до переделки уведомлений в задаче 27.
+    // Уведомления `b28` (задача 27): положить — зелёный знак, убрать —
+    // нейтральный серый, не красная тревога.
+    const toasts = useShopToasts();
     const { isInCart, isFavorite, toggleCart, toggleFavorite } =
         useProductActions(storeProduct, {
-            onToggleCart: next => {
-                if (next.isInCart) {
-                    toast.success(`${product.title} добавлена в корзину`, {
-                        className: 'bg-emerald-500 text-white border-none',
-                    });
-                } else {
-                    toast.error('Удалено из корзины');
-                }
-            },
-            onToggleFavorite: next => {
-                if (next.isFavorite) {
-                    toast.success('Добавлено в избранное', {
-                        className: 'bg-emerald-500 text-white border-none',
-                    });
-                } else {
-                    toast.error('Удалено из избранного');
-                }
-            },
+            onToggleCart: next =>
+                toasts.cartToggled(next.isInCart, product.title),
+            onToggleFavorite: next => toasts.favoriteToggled(next.isFavorite),
         });
 
     const actions = getProductPageActions(product.status, hasSimilar);

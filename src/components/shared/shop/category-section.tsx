@@ -109,7 +109,9 @@ export function CategorySection({
             setProducts(prev => [...prev, ...result.data]);
             if (result.data.length < FETCH_LIMIT) setHasMore(false);
         } else {
-            toast.error(t('loadError'), { description: result.error });
+            // Текст — из словаря (`b28`): `result.error` — служебная строка
+            // сервера по-английски, покупателю она ни к чему.
+            toast.error(t('loadError'), { description: t('loadErrorHint') });
         }
     };
 

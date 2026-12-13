@@ -1,73 +1,68 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
+import React from 'react';
+
 import { Button } from '@/components/ui/button';
 import { useProductActions } from '@/hooks/use-product-actions';
 import { cn } from '@/lib/utils';
 import { StoreProduct } from '@/types/product';
-import { useTranslations } from 'next-intl';
-import React from 'react';
 
 interface AddToCartButtonProps
-    extends Omit<React.ComponentProps<typeof Button>, 'onClick' | 'children'> {
+    extends Omit<
+        React.ComponentProps<typeof Button>,
+        'onClick' | 'children' | 'variant'
+    > {
     product: StoreProduct;
     isInsideLink?: boolean | undefined;
     onToggleCart?: ((next: { isInCart: boolean }) => void) | undefined;
 }
 
+/**
+ * «В корзину» в строке шторки избранного (лист `b27`, задача 27) — та же
+ * кнопка, что в карточке: основная 44, положенная — «В корзине» контуром,
+ * повторное нажатие убирает. Вещь при этом остаётся в избранном: сердце —
+ * закладка, а не список покупок (сценарий 4).
+ *
+ * Проданная и забронированная — бейдж статуса вместо кнопки: положить
+ * такую вещь нельзя. Ею же пользуется профиль — он переделывается в К5.
+ */
 export function AddToCartButton({
     product,
     isInsideLink,
     onToggleCart,
     className,
-    variant,
-    size = 'sm',
     ...props
 }: AddToCartButtonProps) {
-    // Подписи статуса — из словаря (задача 26); вид кнопки и остальные
-    // надписи переделают шторка избранного (задача 27) и профиль (К5).
     const t = useTranslations('shop.card');
-    const statusLabel = product.status === 'SOLD' ? t('sold') : t('reserved');
     const { isInCart, isAvailable, toggleCart } = useProductActions(product, {
         isInsideLink,
         onToggleCart,
     });
 
     if (!isAvailable) {
+        const sold = product.status === 'SOLD';
         return (
-            <Button
-                size={size}
-                variant="outline"
-                aria-disabled="true"
+            <span
                 className={cn(
-                    'rounded-full font-jane text-xs tracking-wider transition-colors h-8 px-4',
-                    'bg-white/20 text-white hover:text-white opacity-50 cursor-not-allowed ',
-                    className
+                    'ds-badge',
+                    sold ? 'ds-badge--sold' : 'ds-badge--hold'
                 )}
-                {...props}
             >
-                {statusLabel}
-            </Button>
+                {sold ? t('sold') : t('reserved')}
+            </span>
         );
     }
 
     return (
         <Button
-            size={size}
-            onClick={toggleCart}
+            variant={isInCart ? 'outline' : 'default'}
             aria-pressed={isInCart}
-            aria-label={`${isInCart ? 'Remove' : 'Add'} ${product.title} ${isInCart ? 'from' : 'to'} cart`}
-            variant={variant ?? (isInCart ? 'secondary' : 'default')}
-            className={cn(
-                'rounded-full font-jane text-xs bg-gray-300 tracking-wider transition',
-                ' duration-500 h-8 px-4 shadow-even-sm cursor-pointer hover:shadow-even-md',
-                isInCart
-                    ? ' text-red-500 hover:bg-rose-500 hover:text-white border-2 border-red-500'
-                    : ' text-black   hover:bg-gray-200',
-                className
-            )}
+            onClick={toggleCart}
+            className={className}
             {...props}
         >
-            {isInCart ? 'REMOVE' : 'ADD TO CART'}
+            {isInCart ? t('inCart') : t('addToCart')}
         </Button>
     );
 }

@@ -1,11 +1,11 @@
 'use client';
 
 import {
+    CircleAlert,
     CircleCheck,
-    Info,
     LoaderCircle,
-    OctagonX,
     TriangleAlert,
+    X,
 } from 'lucide-react';
 
 import { Toaster as Sonner } from 'sonner';
@@ -18,6 +18,10 @@ type ToasterProps = React.ComponentProps<typeof Sonner>;
  * янтарный или серый, — а не заливка всего тоста. Тост — сосед окна, а не
  * его ребёнок: стекло над затемнением законно, стекло в стекле нет.
  *
+ * Значки — по `b28` (задача 27): ошибка — круг с «!», а не восьмиугольник
+ * (его `b28` называет прежней тревогой); `info` — серый крестик: им
+ * сообщается «убрали из корзины / избранного», нейтрально.
+ *
  * `unstyled` снимает оформление Sonner целиком — иначе его стили, лежащие
  * вне слоёв CSS, перебивали бы классы дизайн-системы.
  */
@@ -28,9 +32,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
             position="top-center" // тосты всегда сверху
             icons={{
                 success: <CircleCheck className="h-[18px] w-[18px]" />,
-                info: <Info className="h-[18px] w-[18px]" />,
+                info: <X className="h-[18px] w-[18px]" />,
                 warning: <TriangleAlert className="h-[18px] w-[18px]" />,
-                error: <OctagonX className="h-[18px] w-[18px]" />,
+                error: <CircleAlert className="h-[18px] w-[18px]" />,
                 loading: (
                     <LoaderCircle className="h-[18px] w-[18px] animate-spin" />
                 ),

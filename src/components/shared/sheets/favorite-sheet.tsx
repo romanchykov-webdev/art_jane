@@ -1,33 +1,63 @@
 'use client';
 
+import { Heart } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+
 import { useShopStore } from '@/components/shop-store-provider';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import {
     Sheet,
+    SheetClose,
     SheetContent,
-    SheetHeader,
-    SheetTitle,
     SheetTrigger,
 } from '@/components/ui/sheet';
-import { Heart } from 'lucide-react';
+import { useShopToasts } from '@/hooks/use-shop-toasts';
+import { Link } from '@/i18n/navigation';
+import { cn } from '@/lib/utils';
 import { AddToCartButton } from '../cart/add-to-cart-button';
+import { SheetEmpty, SheetHead } from './sheet-parts';
 import { SheetItemCard } from './sheet-item-card';
 
 interface FavoriteSheetProps {
+    /** Кнопка, открывающая шторку: в шапке или на телефоне. */
     children: React.ReactNode;
-    favCount: number;
     side?: 'left' | 'right';
 }
 
+/**
+ * Шторка избранного (лист `b27`, задача 27) — близнец корзины. В строке
+ * вещи в продаже — «В корзину»: вещь кладётся в корзину и остаётся в
+ * избранном (сценарий 4, решение владельца 13 декабря). Проданная и
+ * забронированная — бейдж статуса, положить нельзя. Внизу — «В каталог»
+ * (решение владельца 13 декабря: в подвале, всегда, когда есть вещи).
+ */
 export function FavoriteSheet({
     children,
-    favCount,
     side = 'right',
 }: FavoriteSheetProps) {
-    //
+    const t = useTranslations('shop.favorites');
+    const toasts = useShopToasts();
+
     const favorites = useShopStore(state => state.favorites);
     const removeFromFavorites = useShopStore(
         state => state.removeFromFavorites
+    );
+
+    const toCatalog = (label: string, cta: boolean) => (
+        <SheetClose asChild>
+            <Link
+                href="/shop"
+                className={cn(
+                    buttonVariants({
+                        variant: 'outline',
+                        size: cta ? 'cta' : 'default',
+                    }),
+                    !cta && 'px-6 font-jane'
+                )}
+            >
+                {label}
+            </Link>
+        </SheetClose>
     );
 
     return (
@@ -36,50 +66,56 @@ export function FavoriteSheet({
 
             <SheetContent
                 side={side}
-                className="w-full sm:max-w-md bg-black/40 backdrop-blur-2xl border-white/10 text-white p-6 flex flex-col shadow-2xl"
+                className="flex flex-col gap-0 max-sm:p-4.5"
             >
-                {/* pr-12 — место под круглую «закрыть» 32 px из `ui/sheet` */}
-                <SheetHeader className="border-b border-white/10 pb-4 pr-12 shrink-0">
-                    <SheetTitle className="text-2xl font-jane tracking-wider text-white flex items-center gap-3">
-                        <Heart className="w-5 h-5" />
-                        FAVORITES
-                        <span className="text-sm bg-white text-black px-2 py-0.5 rounded-full ml-auto font-sans">
-                            {favCount} items
-                        </span>
-                    </SheetTitle>
-                </SheetHeader>
+                <SheetHead
+                    icon={<Heart strokeWidth={1.9} />}
+                    title={t('title')}
+                    count={favorites.length}
+                />
 
-                <div className="flex-1 overflow-y-auto py-6 flex flex-col gap-6 custom-scrollbar pr-2">
-                    {favorites.length === 0 ? (
-                        <div className="flex-1 flex flex-col items-center justify-center text-center gap-4 h-full">
-                            <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center border border-white/10">
-                                <Heart className="w-8 h-8 text-white/30" />
-                            </div>
-                            <p className="text-white/50 font-medium">
-                                Your wishlist is empty
-                            </p>
-                            <SheetTrigger asChild>
-                                <Button
-                                    variant="outline"
-                                    className="mt-2 rounded-full border-white/20 bg-transparent hover:bg-white/10 text-white hover:text-white"
-                                >
-                                    DISCOVER ART
-                                </Button>
-                            </SheetTrigger>
+                {favorites.length === 0 ? (
+                    <SheetEmpty
+                        icon={<Heart strokeWidth={1.5} />}
+                        text={t('empty')}
+                        action={toCatalog(t('browse'), false)}
+                    />
+                ) : (
+                    <>
+                        <ul className="-mr-2 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-5 pr-2">
+                            {favorites.map(item => (
+                                <SheetItemCard
+                                    as="li"
+                                    key={item.id}
+                                    item={item}
+                                    removeLabel={t('remove')}
+                                    onRemove={() => {
+                                        removeFromFavorites(item.id).catch(
+                                            () => {}
+                                        );
+                                        toasts.favoriteToggled(false);
+                                    }}
+                                    actionSlot={
+                                        <AddToCartButton
+                                            product={item}
+                                            className="font-jane"
+                                            onToggleCart={next =>
+                                                toasts.cartToggled(
+                                                    next.isInCart,
+                                                    item.title
+                                                )
+                                            }
+                                        />
+                                    }
+                                />
+                            ))}
+                        </ul>
+
+                        <div className="border-t border-well-line pt-4.5">
+                            {toCatalog(t('toCatalog'), true)}
                         </div>
-                    ) : (
-                        favorites.map(item => (
-                            <SheetItemCard
-                                key={`${item.id}-${item.size}`}
-                                item={item}
-                                type="favorite"
-                                onRemove={() => removeFromFavorites(item.id)}
-                                // МАГИЯ АРХИТЕКТУРЫ: Абсолютно чистый actionSlot
-                                actionSlot={<AddToCartButton product={item} />}
-                            />
-                        ))
-                    )}
-                </div>
+                    </>
+                )}
             </SheetContent>
         </Sheet>
     );
