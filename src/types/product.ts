@@ -7,6 +7,8 @@ export interface ProductCardData {
     slug: string;
     price: number;
     status: ProductStatus;
+    /** Окончание брони; `null` — вещь не забронирована. */
+    reservedUntil: Date | null;
     thumbnailFront: string;
     thumbnailBack: string;
     size: string;

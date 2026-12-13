@@ -1,6 +1,10 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
+
+import { cn } from '@/lib/utils';
+
 import { NavActions } from './nav-actions';
 import { UnitsCounter } from './units-counter';
 
@@ -13,11 +17,21 @@ interface Category {
     };
 }
 
+/**
+ * Липкое меню главной (лист `b33`). Подложка — плёнка стекла во всю
+ * ширину (`StickyBar` в `page.tsx`), здесь — пилюли категорий и значки.
+ *
+ * Пилюли — рельеф, как вкладки задачи 23, но со своими размерами `b33`
+ * (38 px): в покое — контур, наведение — вдавленная ниша, активная —
+ * выступ из трёх слоёв. Переход 150 мс: полсекунды кнопка залипала.
+ */
 export function StickyNav({ categories }: { categories: Category[] }) {
+    const t = useTranslations('shop.home');
     const [activeSlug, setActiveSlug] = useState<string | null>(null);
 
+    // Скролл-спай — как был: линия на 106 px от верха, активна последняя
+    // категория, чей верх её миновал; в самом верху — первая.
     useEffect(() => {
-        // Защита от пустого массива
         if (categories.length === 0) return;
 
         const handleScroll = () => {
@@ -34,7 +48,6 @@ export function StickyNav({ categories }: { categories: Category[] }) {
                 }
             }
 
-            // Fallback: если мы в самом верху страницы, подсвечиваем первую категорию
             if (!currentActive && window.scrollY < 100) {
                 currentActive = categories[0].slug;
             }
@@ -42,42 +55,44 @@ export function StickyNav({ categories }: { categories: Category[] }) {
             setActiveSlug(currentActive);
         };
 
-        // passive: true критически важно для производительности скролла (защита от лагов)
         window.addEventListener('scroll', handleScroll, { passive: true });
-
-        // Принудительный вызов при монтировании, чтобы сразу подсветить активную категорию
         handleScroll();
 
         return () => window.removeEventListener('scroll', handleScroll);
     }, [categories]);
 
     return (
-        <nav className="flex items-center h-14 overflow-x-auto whitespace-nowrap no-scrollbar snap-x gap-8">
-            {categories.map(category => (
-                <a
-                    key={category.id}
-                    href={`#${category.slug}`}
-                    className={`text-sm font-medium snap-start uppercase tracking-wider font-jane
-                        border rounded-full px-4 py-2 relative shrink-0
-                        transition-all duration-500 group
-                        hover:text-amber-500 hover:text-shadow-sm hover:border-amber-500 hover:bg-gray-200 hover:shadow-sm hover:shadow-black/30
-                        ${
-                            activeSlug === category.slug
-                                ? 'text-amber-500 border-amber-500 bg-gray-200 shadow-sm shadow-black/30 text-shadow-sm duration-100'
-                                : 'text-muted-foreground border-amber-300 '
-                        }
-                    `}
-                >
-                    {category.name}
-                    <UnitsCounter
-                        units={category._count.products}
-                        classWrapper="-top-1 right-0"
-                        classUnits=""
-                    />
-                </a>
-            ))}
+        <nav
+            aria-label={t('categories')}
+            className="no-scrollbar flex h-14 snap-x snap-proximity items-center gap-8 overflow-x-auto whitespace-nowrap"
+        >
+            {categories.map(category => {
+                const active = activeSlug === category.slug;
+                return (
+                    <a
+                        key={category.id}
+                        href={`#${category.slug}`}
+                        aria-current={active ? 'location' : undefined}
+                        className={cn(
+                            'relative inline-flex h-9.5 shrink-0 snap-start items-center rounded-pill border px-4.5 font-jane text-xs tracking-widest uppercase outline-none',
+                            'transition-[color,background-color,border-color,box-shadow,transform] duration-150 ease-out',
+                            'focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-acc',
+                            'active:translate-y-0 active:shadow-[inset_0_1px_3px_var(--well-deep)]',
+                            active
+                                ? 'raised -translate-y-px font-semibold duration-250'
+                                : 'border-well-line bg-transparent text-t-2 hover:bg-well hover:text-t-1 hover:shadow-[inset_0_1px_3px_var(--well-deep),inset_0_-1px_0_var(--well-lip)]'
+                        )}
+                    >
+                        {category.name}
+                        <UnitsCounter
+                            units={category._count.products}
+                            inverted={active}
+                            className="-top-1 right-0"
+                        />
+                    </a>
+                );
+            })}
 
-            {/* <-- Lgin-SingUp Cart Favorites --> */}
             <NavActions />
         </nav>
     );

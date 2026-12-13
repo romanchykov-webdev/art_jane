@@ -1,72 +1,173 @@
 'use client';
 
-import { Link } from '@/i18n/navigation';
+import { Heart } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { toast } from 'sonner';
 
-import { Card } from '@/components/ui/card';
-import { cn, formatPrice } from '@/lib/utils';
-import { ProductCardProps } from '@/types/product';
+import { Button } from '@/components/ui/button';
+import { useCardState } from '@/hooks/use-card-state';
+import { useProductActions } from '@/hooks/use-product-actions';
+import { holdTime } from '@/lib/product-card-state';
+import { cn } from '@/lib/utils';
+import { ProductCardProps, StoreProduct } from '@/types/product';
 
-import { CardContentComponent } from './card-content-component';
-import { CardFooterComponent } from './card-footer-component';
-import { CardImagesComponent } from './card-images-component';
-import { ProductStatusBadge } from './product-status-badge';
+import { CardPhoto, type Side } from './card-photo';
 
+/**
+ * Карточка вещи — общий атом каталога, главной и рекомендаций (лист `b31`).
+ *
+ * Один цельный объект: скругление и обрезка — на самой карточке, стеклянный
+ * подиум во всю её ширину наезжает на фото на 28 px. Четыре состояния: в
+ * наличии; в корзине и в избранном; продана; забронирована. У недоступной
+ * вещи вместо кнопки — подпись, сердце работает всегда: закладка — не
+ * покупка.
+ */
 export function ProductCard({ product, priority = false }: ProductCardProps) {
-    const [activeSide, setActiveSide] = useState<'front' | 'back'>('front');
-    const isAvailable = product.status === 'AVAILABLE';
+    const t = useTranslations('shop.card');
+    const format = useFormatter();
+    const [side, setSide] = useState<Side>('front');
+    const state = useCardState(product.status, product.reservedUntil);
 
-    const toggleSide = () => {
-        setActiveSide(prev => (prev === 'front' ? 'back' : 'front'));
+    // В стор корзины — только поля `StoreProduct`, без даты брони и счётчиков.
+    const storeProduct: StoreProduct = {
+        id: product.id,
+        title: product.title,
+        price: product.price,
+        thumbnailFront: product.thumbnailFront,
+        size: product.size,
+        slug: product.slug,
+        status: product.status,
     };
 
+    // Тосты — как были, до переделки уведомлений в задаче 27.
+    const { isInCart, isFavorite, toggleCart, toggleFavorite } =
+        useProductActions(storeProduct, {
+            onToggleCart: next => {
+                if (next.isInCart) {
+                    toast.success(`${product.title} добавлена в корзину`, {
+                        className: 'bg-emerald-500 text-white border-none',
+                    });
+                } else {
+                    toast.error('Удалено из корзины');
+                }
+            },
+            onToggleFavorite: next => {
+                if (next.isFavorite) {
+                    toast.success('Добавлено в избранное', {
+                        className: 'bg-emerald-500 text-white border-none',
+                    });
+                } else {
+                    toast.error('Удалено из избранного');
+                }
+            },
+        });
+
+    const gone = state.kind !== 'available';
+    const badge =
+        state.kind === 'sold'
+            ? { text: t('sold'), tone: 'sold' as const }
+            : state.kind === 'reserved'
+              ? { text: t('reserved'), tone: 'hold' as const }
+              : null;
+
+    // Пояс — браузера: в клиентских компонентах `next-intl` наследует пояс
+    // сервера (UTC). Время есть только после загрузки (`useCardState`).
+    const status =
+        state.kind === 'sold'
+            ? t('sold')
+            : state.kind === 'reserved'
+              ? state.until
+                  ? t('reservedUntil', {
+                        time: holdTime(
+                            format,
+                            state.until,
+                            Intl.DateTimeFormat().resolvedOptions().timeZone
+                        ),
+                    })
+                  : t('reserved')
+              : null;
+
     return (
-        <Card
-            // 1. ОБЕРТКА:
-            className="group  bg-white/40 flex flex-col py-0 shadow-even-sm gap-0 hover:shadow-even-md transition-all duration-500  ring-0 overflow-hidden"
-        >
-            <Link
+        <article className="group/card flex flex-col overflow-hidden rounded-2xl shadow-[var(--g-shade)]">
+            <CardPhoto
                 href={`/product/${product.slug}`}
-                className="relative block aspect-3/4 overflow-hidden rounded-2xl bg-muted/50 transition-transform duration-500 group-hover:scale-[1.02]"
-            >
-                {/* СТАТУС БЕЙДЖ */}
-                <ProductStatusBadge
-                    isAvailable={isAvailable}
-                    status={product.status}
-                />
+                title={product.title}
+                front={product.thumbnailFront}
+                back={product.thumbnailBack}
+                side={side}
+                onFlip={() => setSide(s => (s === 'front' ? 'back' : 'front'))}
+                gone={gone}
+                badge={badge}
+                priority={priority}
+            />
 
-                {/* ИЗОБРАЖЕНИЯ */}
-                <CardImagesComponent
-                    thumbnailFront={product.thumbnailFront}
-                    thumbnailBack={product.thumbnailBack}
-                    isAvailable={isAvailable}
-                    title={product.title}
-                    priority={priority}
-                    activeSide={activeSide}
-                />
-            </Link>
+            <div className="glass relative z-10 -mt-7 flex grow flex-col gap-3.5 rounded-t-xl rounded-b-none border-b-0 px-4 pt-4 pb-3.5">
+                <div className="flex items-end justify-between gap-3 max-sm:flex-col max-sm:items-start max-sm:gap-2">
+                    <div className="min-w-0">
+                        {product.category?.name && (
+                            <span className="mb-1.25 block text-[10.5px] tracking-[0.16em] text-t-3 uppercase">
+                                {product.category.name}
+                            </span>
+                        )}
+                        <h3 className="font-jane text-[15px] leading-[1.3] tracking-[0.02em] text-t-1">
+                            {product.title}
+                        </h3>
+                        <p className="mt-1.5 text-xs text-t-3">
+                            {t('size', { size: product.size })}
+                        </p>
+                    </div>
+                    <span className="num text-[19px] font-bold whitespace-nowrap text-t-1 max-sm:self-end">
+                        {format.number(product.price / 100, {
+                            style: 'currency',
+                            currency: 'EUR',
+                            minimumFractionDigits: 0,
+                            maximumFractionDigits: 2,
+                        })}
+                    </span>
+                </div>
 
-            {/* 3. КОНТЕНТ (Стеклянный подиум) */}
-            <div
-                className={cn(
-                    'relative z-10 -mt-5 pt-2',
-                    'rounded-xl overflow-hidden',
-                    'bg-white/40',
-                    'backdrop-blur-md',
-                    'border border-white/50 dark:border-white/10',
-                    'shadow-[0_8px_32px_rgba(0,0,0,0.1),inset_0_1px_0_rgba(255,255,255,0.7)]',
-                    'dark:shadow-[0_8px_32px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.1)]',
-                    'transition-transform duration-500'
-                )}
-            >
-                <CardContentComponent
-                    product={product}
-                    formattedPrice={formatPrice(product.price)}
-                    toggleSide={toggleSide}
-                />
+                <div className="mt-auto flex gap-2">
+                    {status === null ? (
+                        <Button
+                            variant={isInCart ? 'outline' : 'default'}
+                            aria-pressed={isInCart}
+                            onClick={() => toggleCart()}
+                            className="flex-1"
+                        >
+                            {isInCart ? t('inCart') : t('addToCart')}
+                        </Button>
+                    ) : (
+                        <span
+                            data-testid="card-status"
+                            className={cn(
+                                'inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border font-jane text-xs tracking-widest uppercase',
+                                state.kind === 'reserved'
+                                    ? 'border-acc/36 bg-acc/14 text-acc-text'
+                                    : 'border-danger-line bg-danger-soft text-danger'
+                            )}
+                        >
+                            {status}
+                        </span>
+                    )}
 
-                <CardFooterComponent product={product} />
+                    <Button
+                        variant={isFavorite ? 'default' : 'outline'}
+                        size="icon"
+                        aria-pressed={isFavorite}
+                        aria-label={
+                            isFavorite ? t('favoriteRemove') : t('favoriteAdd')
+                        }
+                        onClick={() => toggleFavorite()}
+                    >
+                        <Heart
+                            className="size-4.75"
+                            strokeWidth={1.8}
+                            fill={isFavorite ? 'currentColor' : 'none'}
+                        />
+                    </Button>
+                </div>
             </div>
-        </Card>
+        </article>
     );
 }

@@ -22,7 +22,7 @@ export function NavActions() {
     const isMounted = useHasMounted();
     if (!isMounted) return null;
     return (
-        <div className="flex items-center gap-6 ml-auto pl-6 pr-6 border-l border-amber-300/30 snap-end shrink-0">
+        <div className="ml-auto flex shrink-0 snap-end items-center gap-6 border-l border-acc/34 px-6">
             {/* 1. ЛОГИН */}
             <AuthDialog />
 
@@ -32,8 +32,8 @@ export function NavActions() {
                     aria-label="Add to favorites"
                     className={`hidden md:flex relative transition-colors duration-300 cursor-pointer ${
                         favCount > 0
-                            ? 'text-amber-500'
-                            : 'text-muted-foreground hover:text-amber-500'
+                            ? 'text-acc-text'
+                            : 'text-t-2 hover:text-acc-text'
                     }`}
                 >
                     <Heart strokeWidth={1.5} className="w-5 h-5" />
@@ -50,8 +50,8 @@ export function NavActions() {
                     aria-label="Add to cart"
                     className={`hidden md:flex relative transition-colors duration-300 cursor-pointer ${
                         cartCount > 0
-                            ? 'text-amber-500'
-                            : 'text-muted-foreground hover:text-amber-500'
+                            ? 'text-acc-text'
+                            : 'text-t-2 hover:text-acc-text'
                     }`}
                 >
                     <ShoppingCart strokeWidth={1.5} className="w-5 h-5" />

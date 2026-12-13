@@ -15,7 +15,7 @@ const testUsers = {
     email: { startsWith: EMAIL_PREFIX, endsWith: EMAIL_DOMAIN },
 };
 
-async function withPrisma<T>(fn: (prisma: PrismaClient) => Promise<T>) {
+export async function withPrisma<T>(fn: (prisma: PrismaClient) => Promise<T>) {
     const adapter = new PrismaPg({
         connectionString: process.env.DATABASE_URL!,
     });

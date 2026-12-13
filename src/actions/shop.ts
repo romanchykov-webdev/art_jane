@@ -1,6 +1,7 @@
 'use server';
 
 import { prisma } from '@/lib/prisma';
+import { productCardSelect } from '@/lib/product-card-select';
 import { ProductCardData } from '@/types/product';
 
 export type GetMoreProductsResult =
@@ -39,20 +40,7 @@ export async function getMoreProductsByCategory(
             skip: skip,
             take: take,
             orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
-            select: {
-                id: true,
-                title: true,
-                slug: true,
-                price: true,
-                status: true,
-                thumbnailFront: true,
-                thumbnailBack: true,
-                size: true,
-                favoriteCount: true,
-                category: {
-                    select: { name: true },
-                },
-            },
+            select: productCardSelect,
         });
 
         return { success: true, data: products };
