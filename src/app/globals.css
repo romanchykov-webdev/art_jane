@@ -298,6 +298,27 @@
     }
 }
 
+/* Появление страницы 404 (лист `b48`, задача 28): всё разом, за 0,35 с,
+   с подъёмом на несколько пикселей. При уменьшенном движении анимации нет
+   вовсе — общее правило ниже лишь укорачивает её до мгновения, а экран
+   ошибки должен стоять готовым сразу. */
+@keyframes nf-appear {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}
+
+.nf-appear {
+    animation: nf-appear 0.35s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nf-appear {
+        animation: none;
+    }
+}
+
 /* Системная настройка «уменьшить движение»: снимаются CSS-анимации и
    переходы, в том числе `animate-in` шторок и окон и плавная прокрутка.
    Анимации framer-motion снимает `MotionProvider` (src/components/shared). */

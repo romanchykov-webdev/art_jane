@@ -7,10 +7,16 @@ import { FavoriteSheet } from '../sheets/favorite-sheet';
 
 import { useShopStore } from '@/components/shop-store-provider';
 import { useHasMounted } from '@/hooks/use-has-mounted';
+import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
 import { CountBadge } from '../count-badge';
 
-export function NavActions() {
+/**
+ * Значки профиля, избранного и корзины. Стоят в липком меню главной, а
+ * с задачи 28 (вариант А) — и в верхнем ряду каталога и страницы вещи:
+ * `className` снимает там разделитель и отступы меню.
+ */
+export function NavActions({ className }: { className?: string }) {
     const t = useTranslations('common');
     const tCart = useTranslations('cart');
     const tFav = useTranslations('shop.favorites');
@@ -27,7 +33,12 @@ export function NavActions() {
     const isMounted = useHasMounted();
     if (!isMounted) return null;
     return (
-        <div className="ml-auto flex shrink-0 snap-end items-center gap-6 border-l border-acc/34 px-6">
+        <div
+            className={cn(
+                'ml-auto flex shrink-0 snap-end items-center gap-6 border-l border-acc/34 px-6',
+                className
+            )}
+        >
             {/* 1. ЛОГИН */}
             <AuthDialog />
 
@@ -75,4 +86,12 @@ export function NavActions() {
             </CartSheet>
         </div>
     );
+}
+
+/**
+ * Значки в верхнем ряду каталога и страницы вещи — только с 768: ниже
+ * корзину и избранное открывают плавающие кнопки (`mobile-fabs.tsx`).
+ */
+export function PageActions() {
+    return <NavActions className="ml-0 hidden border-l-0 px-0 md:flex" />;
 }

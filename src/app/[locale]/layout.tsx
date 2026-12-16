@@ -5,8 +5,10 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import '../globals.css';
 
 // fonts
+import { HideOnCheckout } from '@/components/shared/hide-on-checkout';
 import { MobileFabs } from '@/components/shared/mobile-fabs';
 import { MotionProvider } from '@/components/shared/motion-provider';
+import { SiteFooter } from '@/components/shared/site-footer';
 import { fontVariables } from '@/lib/fonts';
 
 // Импорты для Hydration Pipeline
@@ -56,7 +58,12 @@ export default async function LocaleLayout({ children, params }: Props) {
                             <main className="grow flex flex-col">
                                 {children}
                             </main>
-                            {/* Footer */}
+                            {/* Футер (b51): после main — на коротких
+                                экранах (404) прижат к низу окна. На
+                                оформлении его нет: там короткая строка К3. */}
+                            <HideOnCheckout>
+                                <SiteFooter />
+                            </HideOnCheckout>
                             <Toaster />
                             <MobileFabs />
                         </ShopStoreProvider>

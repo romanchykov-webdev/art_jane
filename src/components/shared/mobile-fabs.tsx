@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { useShopStore } from '@/components/shop-store-provider';
 import { useHasMounted } from '@/hooks/use-has-mounted';
 import { cn } from '@/lib/utils';
+import { isCheckoutPath } from './hide-on-checkout';
 import { CartSheet } from './sheets/cart-sheet';
 import { FavoriteSheet } from './sheets/favorite-sheet';
 
@@ -33,9 +34,7 @@ export function MobileFabs() {
     const isMounted = useHasMounted();
 
     // Скрываем на /checkout и всех вложенных (например /checkout/success)
-    const isCheckout =
-        pathname === '/checkout' || pathname.startsWith('/checkout/');
-    if (isCheckout) return null;
+    if (isCheckoutPath(pathname)) return null;
 
     if (!isMounted || (cartCount === 0 && favCount === 0)) return null;
 
