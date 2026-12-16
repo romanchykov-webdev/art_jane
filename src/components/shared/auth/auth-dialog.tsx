@@ -2,6 +2,7 @@
 
 import { Loader2, User } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -26,6 +27,8 @@ interface AuthDialogProps {
 
 export function AuthDialog({ children }: AuthDialogProps) {
     const { data: session, isPending } = useSession();
+    // Подпись значка для экранных чтецов — во всех трёх видах (задача 28).
+    const profileLabel = useTranslations('common.nav')('profile');
 
     const [isOpen, setIsOpen] = useState(false);
 
@@ -72,6 +75,7 @@ export function AuthDialog({ children }: AuthDialogProps) {
     if (isPending && !hasLoadedSession) {
         return (
             <button
+                aria-label={profileLabel}
                 className="relative text-muted-foreground transition-colors duration-300"
                 disabled
             >
@@ -84,6 +88,7 @@ export function AuthDialog({ children }: AuthDialogProps) {
         return (
             <Link
                 href="/profile"
+                aria-label={profileLabel}
                 className="relative text-amber-500 hover:text-amber-500/80 transition-colors duration-300 outline-none block"
             >
                 {session.user.image ? (
@@ -119,7 +124,10 @@ export function AuthDialog({ children }: AuthDialogProps) {
                     {children ? (
                         children
                     ) : (
-                        <button className="relative text-muted-foreground hover:text-amber-500 transition-colors duration-300 outline-none cursor-pointer">
+                        <button
+                            aria-label={profileLabel}
+                            className="relative text-muted-foreground hover:text-amber-500 transition-colors duration-300 outline-none cursor-pointer"
+                        >
                             <User strokeWidth={1.5} className="w-5 h-5" />
                         </button>
                     )}

@@ -1,74 +1,50 @@
-'use client';
+import { getTranslations } from 'next-intl/server';
 
-import { motion } from 'framer-motion';
-import { HomeIcon } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
 
 /**
- * Страница 404 в дизайне сайта. Общая для `[locale]/not-found.tsx` (адрес с
- * языком, но такой страницы нет) и `global-not-found.tsx` (адрес, не
- * прошедший через proxy, или незнакомый язык).
+ * Страница 404 (лист `b48`, задача 28) в двух состояниях: `page` — битый
+ * адрес, «Страницы нет»; `item` — несуществующая вещь, «Вещи больше нет».
+ * Вёрстка общая, различаются слова: `[locale]/not-found.tsx` и
+ * `global-not-found.tsx` показывают первое, `product/[slug]/not-found.tsx`
+ * — второе (`notFound()` аргументов не принимает, рендерится ближайшая
+ * граница).
+ *
+ * Плашки и стекла нет: число, черта, заголовок, строка и кнопка стоят прямо
+ * на странице. Число тише заголовка — смысл несут слова. Всё появляется
+ * разом за 0,35 с (`.nf-appear` в `globals.css`), а при уменьшенном
+ * движении экран стоит готовым сразу. Кнопка на главную — на компьютере
+ * она единственный выход с экрана.
  */
-export function NotFoundView() {
-    return (
-        <div className="min-h-[80vh] flex flex-col items-center justify-center px-4 text-center">
-            <div className="flex flex-col items-center">
-                {/* Гигантская цифра 404 — появляется первой */}
-                <motion.h1
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.5, ease: 'easeOut' }}
-                    className="text-[10rem] md:text-[15rem] leading-none font-bold tracking-tighter uppercase font-jane text-zinc-300 dark:text-zinc-800 select-none"
-                >
-                    404
-                </motion.h1>
+export async function NotFoundView({ variant }: { variant: 'page' | 'item' }) {
+    const t = await getTranslations('common.notFound');
 
-                {/* Декоративная линия — задержка 1s */}
-                <motion.div
-                    initial={{ scaleX: 0 }}
-                    animate={{ scaleX: 1 }}
-                    transition={{ delay: 1, duration: 0.5 }}
-                    className="w-80 h-1.5 bg-amber-500 my-8 rounded-full"
+    return (
+        <div className="flex grow flex-col items-center justify-center px-4.5 py-9 sm:px-8 sm:py-14">
+            <div className="nf-appear flex w-full max-w-[560px] flex-col items-center text-center">
+                <p className="font-jane text-[110px] leading-[0.82] tracking-[-0.04em] whitespace-nowrap text-t-1 opacity-16 select-none sm:text-[270px]">
+                    404
+                </p>
+
+                <div
+                    aria-hidden="true"
+                    className="mt-4.5 mb-5 h-1 w-35 rounded-pill bg-acc sm:mt-6.5 sm:mb-7 sm:h-[5px] sm:w-50"
                 />
 
-                {/* Заголовок — задержка 1.2s */}
-                <motion.h2
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 1.2, duration: 0.4 }}
-                    className="text-3xl md:text-4xl font-bold tracking-widest uppercase mb-4 font-jane"
-                >
-                    Item Not Found
-                </motion.h2>
-
-                {/* Описание — задержка 1.4s */}
-                <motion.p
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 1.4, duration: 0.4 }}
-                    className="text-muted-foreground text-lg md:text-xl max-w-md mb-12"
-                >
-                    Looks like this page is sold out, moved, or never existed in
-                    our collection.
-                </motion.p>
-
-                {/* Кнопка — задержка 1.6s */}
-                <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 1.6, duration: 0.4 }}
-                >
+                <div className="flex flex-col items-center gap-4">
+                    <h1 className="font-jane text-[25px] tracking-[0.05em] text-t-1 uppercase sm:text-[34px]">
+                        {t(`${variant}.title`)}
+                    </h1>
+                    <p className="max-w-[34ch] text-[14.5px] leading-[1.65] text-t-2">
+                        {t(`${variant}.text`)}
+                    </p>
                     <Link
                         href="/"
-                        className="group relative flex items-center justify-center gap-3 px-8 py-4 bg-amber-500 text-white rounded-xl uppercase tracking-widest font-bold text-lg transition-all duration-300 hover:bg-amber-600 shadow-lg hover:shadow-xl hover:-translate-y-1 overflow-hidden"
+                        className="ds-btn ds-btn--primary mt-1.5 px-8.5 font-jane"
                     >
-                        <div className="absolute inset-0 w-full h-full bg-white/20 -translate-x-full group-hover:animate-[shimmer_1s_forwards] skew-x-12" />
-                        <HomeIcon className="w-5 h-5 relative z-10" />
-                        <span className="relative z-10">
-                            Back to Collection
-                        </span>
+                        {t('goHome')}
                     </Link>
-                </motion.div>
+                </div>
             </div>
         </div>
     );

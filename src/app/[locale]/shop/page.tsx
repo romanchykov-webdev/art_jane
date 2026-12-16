@@ -1,3 +1,4 @@
+import { PageActions } from '@/components/shared/shop/nav-actions';
 import { ProductCard } from '@/components/shared/shop/product-card/product-card';
 import { prisma } from '@/lib/prisma';
 import { productCardSelect } from '@/lib/product-card-select';
@@ -60,6 +61,12 @@ export default async function ShopPage({
 
     return (
         <div className="mx-auto w-full max-w-screen-2xl px-4 pt-10 pb-14 sm:px-6 sm:pt-14 sm:pb-18 lg:px-20 lg:pt-18 lg:pb-24">
+            {/* Значки профиля, избранного и корзины — вариант А задачи 28:
+                своя шапка каталога, в стиле меню главной. */}
+            <div className="mb-6 hidden justify-end md:flex">
+                <PageActions />
+            </div>
+
             <div className="mb-10 text-center">
                 <h1 className="mb-3.5 font-jane text-[25px] tracking-[0.08em] text-t-1 uppercase sm:text-[30px] lg:text-[40px]">
                     {t('title')}

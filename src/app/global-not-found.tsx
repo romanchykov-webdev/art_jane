@@ -1,4 +1,5 @@
 import { NotFoundView } from '@/components/shared/not-found-view';
+import { SiteFooter } from '@/components/shared/site-footer';
 import { routing } from '@/i18n/routing';
 import { fontVariables } from '@/lib/fonts';
 import type { Metadata } from 'next';
@@ -26,8 +27,9 @@ export default function GlobalNotFound() {
             <body className="font-sans antialiased bg-background text-foreground min-h-screen flex flex-col">
                 <NextIntlClientProvider locale={routing.defaultLocale}>
                     <main className="grow flex flex-col">
-                        <NotFoundView />
+                        <NotFoundView variant="page" />
                     </main>
+                    <SiteFooter />
                 </NextIntlClientProvider>
             </body>
         </html>
