@@ -71,7 +71,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
         <div className="mx-auto w-full max-w-360 px-4 pt-12 pb-14 sm:px-6 sm:pt-16 sm:pb-18 lg:px-20 lg:py-24">
             <LogoGoHome
                 classNameWrapper="mb-10 sm:mb-14 lg:mb-24"
-                classNameLogo="items-center"
+                classNameLogo="items-center max-md:[&>span]:text-[26px]"
                 actions={<PageActions />}
             />
 

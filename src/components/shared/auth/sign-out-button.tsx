@@ -3,13 +3,23 @@
 import { Button } from '@/components/ui/button';
 import { authClient } from '@/lib/auth-client';
 import { useRouter } from '@/i18n/navigation';
+import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { useShopStoreApi } from '@/components/shop-store-provider';
-export function SignOutButton() {
+
+/**
+ * «Выйти» в шапке профиля (лист `b35`, `.pf-out`). Красная — решение
+ * владельца: системный `destructive` (бледная заливка `--danger-soft`,
+ * кромка `--danger-line`, текст `--danger`), без своего `rose-500`.
+ * Выход — тост «До встречи!», главная и гостевой значок в шапке
+ * (задача 30, сценарий 6).
+ */
+export function SignOutButton({ className }: { className?: string }) {
     const router = useRouter();
     const t = useTranslations('auth.toast');
+    const tProfile = useTranslations('profile');
     const storeApi = useShopStoreApi();
     const handleSignOut = async () => {
         await authClient.signOut({
@@ -24,12 +34,16 @@ export function SignOutButton() {
         });
     };
 
-    // Цвета — из варианта `destructive`: красный `--danger` на бледной
-    // заливке, читается на любой карточке. Прежний `text-white/60` на
-    // светлой карточке профиля был почти не виден. Надпись переводится в К5.
     return (
-        <Button variant="destructive" onClick={handleSignOut} className="px-6">
-            SIGN OUT
+        <Button
+            variant="destructive"
+            onClick={handleSignOut}
+            className={cn(
+                'border border-danger-line px-6 font-jane text-[13px] tracking-[0.08em] uppercase',
+                className
+            )}
+        >
+            {tProfile('signOut')}
         </Button>
     );
 }

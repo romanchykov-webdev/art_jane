@@ -5,7 +5,7 @@ import { SHOT_WIDTHS, setWidth, shot } from './shots';
 
 /**
  * Профиль под входом (задача 24). Гость на профиле — в smoke, здесь не
- * повторяется. «SIGN OUT» не нажимаем: выход гасит сессию, общую для всех
+ * повторяется. «Выйти» не нажимаем: выход гасит сессию, общую для всех
  * спеков проекта `buyer`.
  */
 test('профиль: имя, три вкладки, выступ под выбранной, выход виден', async ({
@@ -17,7 +17,7 @@ test('профиль: имя, три вкладки, выступ под выб�
     await expect(
         page.getByRole('heading', { level: 1, name: BUYER_NAME })
     ).toBeVisible();
-    await expect(page.getByRole('button', { name: 'SIGN OUT' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible();
 
     const tablist = page.getByRole('tablist');
     const tabs = tablist.getByRole('tab');

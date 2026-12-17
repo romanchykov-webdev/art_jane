@@ -28,7 +28,21 @@ export default defineConfig({
         {
             name: 'chromium',
             use: { ...devices['Desktop Chrome'] },
-            testIgnore: [/buyer\//, /auth-dialog\.spec\.ts$/],
+            testIgnore: [
+                /buyer\//,
+                /auth-dialog\.spec\.ts$/,
+                /profile\.spec\.ts$/,
+            ],
+        },
+        // Профиль (задача 30) — со своим покупателем, а не общим `buyer`:
+        // спек нажимает «Выйти» и опустошает избранное и корзину (решение
+        // владельца 17 декабря). Как `auth` — после `setup`, который иначе
+        // снёс бы покупателя спека вместе со всеми `e2e-%`.
+        {
+            name: 'profile',
+            testMatch: /(?<!buyer\/)profile\.spec\.ts$/,
+            use: { ...devices['Desktop Chrome'] },
+            dependencies: ['setup'],
         },
         // Окно входа (задача 29) — гостем, но после `setup`: спек заводит
         // своих `e2e-…@example.test`, а `setup` перед регистрацией удаляет

@@ -18,17 +18,20 @@ export function Logo({
     text = 'Jane Art',
     ...props
 }: LogoProps) {
+    // Цвет — первый уровень текста, тень — тёплая, как у логотипа на
+    // `b29` и `b11` (`.su-logo`), вместо прежних `zinc-800` и серой
+    // `text-shadow-lg/30`. В тёмной теме текст светлеет вместе с токеном.
     return (
         <div
             className={cn(
-                'z-20 flex justify-center pointer-events-none text-zinc-800  ',
+                'pointer-events-none z-20 flex justify-center text-t-1',
                 className
             )}
             {...props}
         >
             <span
                 className={cn(
-                    'font-black tracking-widest uppercase text-shadow-lg/30 font-jane text-center ',
+                    'text-center font-jane font-black tracking-widest uppercase text-shadow-[0_4px_10px_rgb(69_42_8/0.28)]',
                     textSizes[size]
                 )}
             >
