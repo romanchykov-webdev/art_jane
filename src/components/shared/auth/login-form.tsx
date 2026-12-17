@@ -1,103 +1,115 @@
 'use client';
 
-import { signIn } from '@/lib/auth-client';
-import { Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { signIn } from '@/lib/auth-client';
+import { validateLogin, type FieldErrors } from '@/lib/validations/auth';
 
-interface LoginFormProps {
-    onSuccess: () => void;
-}
+import { AuthField } from './auth-field';
+import { AuthSubmit, type AuthFormProps } from './auth-submit';
+import { useAuthRequest } from './use-auth-request';
 
-export function LoginForm({ onSuccess }: LoginFormProps) {
-    const [email, setEmail] = useState('');
+type Field = 'email' | 'password';
+
+const IDS: Record<Field, string> = {
+    email: 'login-email',
+    password: 'login-password',
+};
+
+/**
+ * Вход по паролю (`b47`, «Вход · покой»). Проверка полей — на месте и без
+ * запроса (сценарий 4); ответ сервера — тостом (`useAuthRequest`).
+ * `noValidate` снимает браузерные пузыри на чужом языке: ошибки рисует
+ * сама форма.
+ *
+ * «Забыли пароль?» с листа не ставится до К9 — восстановлению пароля
+ * вести некуда (решение владельца по задаче 29).
+ */
+export function LoginForm({
+    email,
+    onEmailChange,
+    lockSeconds,
+    onLock,
+    onSuccess,
+}: AuthFormProps) {
+    const t = useTranslations('auth');
     const [password, setPassword] = useState('');
-    const [showPassword, setShowPassword] = useState(false);
-    const [isLoading, setIsLoading] = useState(false);
+    const [errors, setErrors] = useState<FieldErrors<Field>>({});
+    const [isPending, setIsPending] = useState(false);
+    const send = useAuthRequest(onLock);
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setIsLoading(true);
-        try {
-            const { error } = await signIn.email({ email, password });
-            if (error) throw error;
+    const clearError = (field: Field) =>
+        setErrors(current => ({ ...current, [field]: undefined }));
 
-            toast.success('С возвращением!');
+    const handleSubmit = async (event: React.FormEvent) => {
+        event.preventDefault();
+        const found = validateLogin({ email, password });
+        setErrors(found);
+        const firstInvalid = (['email', 'password'] as const).find(
+            field => found[field]
+        );
+        if (firstInvalid) {
+            document.getElementById(IDS[firstInvalid])?.focus();
+            return;
+        }
+
+        setIsPending(true);
+        const ok = await send(fetchOptions =>
+            signIn.email({ email: email.trim(), password }, fetchOptions)
+        );
+        setIsPending(false);
+        if (ok) {
+            toast.success(t('toast.signedIn'));
             onSuccess();
-        } catch (error) {
-            const message =
-                error instanceof Error
-                    ? error.message
-                    : 'Неверный email или пароль';
-            toast.error(message);
-        } finally {
-            setIsLoading(false);
         }
     };
 
-    return (
-        <form
-            onSubmit={handleSubmit}
-            className="space-y-4 animate-in fade-in zoom-in-95 duration-300"
-        >
-            <div className="space-y-2 relative">
-                <Mail className="absolute left-3 top-8 w-4 h-4 text-white/50" />
-                <Label htmlFor="login-email" className="text-white/80">
-                    Email
-                </Label>
-                <Input
-                    id="login-email"
-                    type="email"
-                    required
-                    className="pl-10 bg-black/20 border-white/10 text-white focus-visible:ring-white/30 placeholder:text-white/30 rounded-xl"
-                    placeholder="your@email.com"
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
-                />
-            </div>
+    const errorText = (field: Field) => {
+        const key = errors[field];
+        return key ? t(`validation.${key}`) : undefined;
+    };
 
-            <div className="space-y-2 relative">
-                <Lock className="absolute left-3 top-8 w-4 h-4 text-white/50" />
-                <Label htmlFor="login-password" className="text-white/80">
-                    Password
-                </Label>
-                <Input
-                    id="login-password"
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    className="pl-10 pr-10 bg-black/20 border-white/10 text-white focus-visible:ring-white/30 placeholder:text-white/30 rounded-xl"
+    return (
+        <form noValidate onSubmit={handleSubmit} className="grid gap-4">
+            <div className="grid gap-3.5">
+                <AuthField
+                    id={IDS.email}
+                    label={t('fields.email')}
+                    type="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder={t('fields.emailPlaceholder')}
+                    value={email}
+                    onChange={event => {
+                        onEmailChange(event.target.value);
+                        clearError('email');
+                    }}
+                    disabled={isPending}
+                    error={errorText('email')}
+                />
+                <AuthField
+                    id={IDS.password}
+                    label={t('fields.password')}
+                    type="password"
+                    autoComplete="current-password"
                     placeholder="••••••••"
                     value={password}
-                    onChange={e => setPassword(e.target.value)}
+                    onChange={event => {
+                        setPassword(event.target.value);
+                        clearError('password');
+                    }}
+                    disabled={isPending}
+                    error={errorText('password')}
                 />
-                <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-8 text-white/50 hover:text-white transition-colors"
-                >
-                    {showPassword ? (
-                        <EyeOff className="w-4 h-4" />
-                    ) : (
-                        <Eye className="w-4 h-4" />
-                    )}
-                </button>
             </div>
-
-            <Button
-                type="submit"
-                className="w-full bg-white text-black hover:bg-white/90 rounded-full font-jane transition-all mt-4 cursor-pointer"
-                disabled={isLoading}
-            >
-                {isLoading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                    'LOGIN'
-                )}
-            </Button>
+            <AuthSubmit
+                mode="login"
+                isPending={isPending}
+                lockSeconds={lockSeconds}
+            />
         </form>
     );
 }

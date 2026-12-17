@@ -3,18 +3,20 @@
 import { Button } from '@/components/ui/button';
 import { authClient } from '@/lib/auth-client';
 import { useRouter } from '@/i18n/navigation';
+import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { useShopStoreApi } from '@/components/shop-store-provider';
 export function SignOutButton() {
     const router = useRouter();
+    const t = useTranslations('auth.toast');
     const storeApi = useShopStoreApi();
     const handleSignOut = async () => {
         await authClient.signOut({
             fetchOptions: {
                 onSuccess: () => {
                     storeApi.getState().resetStore();
-                    toast.success('До встречи!');
+                    toast.success(t('signedOut'));
                     router.push('/');
                     router.refresh();
                 },
