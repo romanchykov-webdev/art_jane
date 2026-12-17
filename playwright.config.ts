@@ -28,7 +28,17 @@ export default defineConfig({
         {
             name: 'chromium',
             use: { ...devices['Desktop Chrome'] },
-            testIgnore: /buyer\//,
+            testIgnore: [/buyer\//, /auth-dialog\.spec\.ts$/],
+        },
+        // Окно входа (задача 29) — гостем, но после `setup`: спек заводит
+        // своих `e2e-…@example.test`, а `setup` перед регистрацией удаляет
+        // всех по шаблону и снёс бы их посреди прогона. Зависимость ставит
+        // спек после `setup`, а `teardown` — после спека.
+        {
+            name: 'auth',
+            testMatch: /auth-dialog\.spec\.ts$/,
+            use: { ...devices['Desktop Chrome'] },
+            dependencies: ['setup'],
         },
         {
             name: 'setup',

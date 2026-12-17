@@ -974,6 +974,25 @@
         opacity: 0.75;
     }
 
+    /* Полоса-стекло у края снимка (`b29`, `.pr-tabs`; `variant="glass"` в
+       `ui/tabs.tsx`): вкладки по подписи, 34 в высоту, шрифт 12.
+       Скругление полосы остаётся таблеткой: `.ds-seg` стоит ниже `.glass`
+       и перебивает его `--r-xl`. */
+    .ds-seg--glass {
+        display: inline-flex;
+    }
+
+    .ds-seg--glass .ds-seg-i {
+        flex: none;
+        height: 34px;
+        gap: 7px;
+        font-size: 12px;
+    }
+
+    .ds-seg--glass .ds-seg-i[data-state='active'] {
+        font-weight: 600;
+    }
+
     /* ── тост: стекло-панель с цветным значком ── */
     .ds-toast {
         display: flex;

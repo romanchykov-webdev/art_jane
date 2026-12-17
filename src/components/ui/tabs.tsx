@@ -20,13 +20,26 @@ import { cn } from '@/lib/utils';
  *
  * Пока слой не поставлен — до загрузки скрипта, — выступ рисует сама
  * выбранная вкладка (`.ds-seg:not([data-ink])` в `globals.css`).
+ *
+ * **Два вида полосы** (`variant` у `TabsList`):
+ * - `niche` — по умолчанию: ниша внутри стекла (окно входа, профиль);
+ * - `glass` — вкладки «Фото / 360°» на странице вещи (`b29`, `.pr-tabs`):
+ *   полоса сама стекло-панель, потому что лежит не в стекле, а у края
+ *   снимка; вкладки ниже и мельче (34, шрифт 12), ширина по подписи.
+ *   Решение владельца по задаче 29.
  */
 const Tabs = TabsPrimitive.Root;
 
+type TabsListProps = React.ComponentPropsWithoutRef<
+    typeof TabsPrimitive.List
+> & {
+    variant?: 'niche' | 'glass';
+};
+
 const TabsList = React.forwardRef<
     React.ElementRef<typeof TabsPrimitive.List>,
-    React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
->(({ className, children, ...props }, forwardedRef) => {
+    TabsListProps
+>(({ className, children, variant = 'niche', ...props }, forwardedRef) => {
     const listRef = React.useRef<HTMLDivElement | null>(null);
     const inkRef = React.useRef<HTMLSpanElement | null>(null);
 
@@ -96,7 +109,11 @@ const TabsList = React.forwardRef<
     return (
         <TabsPrimitive.List
             ref={setListRef}
-            className={cn('ds-seg niche', className)}
+            className={cn(
+                'ds-seg',
+                variant === 'glass' ? 'ds-seg--glass glass' : 'niche',
+                className
+            )}
             {...props}
         >
             <span ref={inkRef} aria-hidden="true" className="ds-seg-ink" />

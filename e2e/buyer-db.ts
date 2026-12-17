@@ -42,3 +42,21 @@ export function deleteTestUsers(): Promise<number> {
 export function countTestUsers(): Promise<number> {
     return withPrisma(prisma => prisma.user.count({ where: testUsers }));
 }
+
+/**
+ * Удаляет пользователей по точным адресам — для спеков, которые заводят
+ * своих (задача 29). Только тестовые адреса: всё, что не
+ * `e2e-…@example.test`, отбрасывается, даже если передано по ошибке.
+ */
+export function deleteUsersByEmail(emails: readonly string[]): Promise<number> {
+    const own = emails.filter(
+        email => email.startsWith(EMAIL_PREFIX) && email.endsWith(EMAIL_DOMAIN)
+    );
+    if (own.length === 0) return Promise.resolve(0);
+    return withPrisma(async prisma => {
+        const { count } = await prisma.user.deleteMany({
+            where: { email: { in: own } },
+        });
+        return count;
+    });
+}
