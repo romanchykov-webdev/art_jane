@@ -9,23 +9,27 @@ interface ProfileHeaderProps {
     };
 }
 
+/**
+ * Шапка профиля (лист `b35`, `.pf-head`) — единственное стекло на экране:
+ * вкладки, строки и пустые состояния ниже — ниши. Аватар, имя заглавными,
+ * почта приглушена до третьего уровня текста; справа — «Выйти». На
+ * телефоне всё встаёт столбиком по центру, кнопка — во всю ширину.
+ */
 export function ProfileHeader({ user }: ProfileHeaderProps) {
     return (
-        <div className="flex flex-col md:flex-row justify-between items-center gap-6 mb-12 p-8 bg-white/5 backdrop-blur-xl border border-white/10 rounded-[32px] shadow-2xl">
-            <div className="flex flex-col items-center justify-center md:flex-row gap-6">
-                <UserAvatar
-                    src={user.image}
-                    alt={user.name}
-                    isLoading={!user.image}
-                />
-                <div className="text-center md:text-left">
-                    <h1 className="text-xl md:text-3xl font-jane tracking-widest uppercase mb-1">
+        <div className="glass mb-8 flex flex-col items-center gap-5 rounded-[28px] p-6 text-center md:mb-12 md:flex-row md:justify-between md:gap-6 md:rounded-[32px] md:p-8 md:text-left">
+            <div className="flex min-w-0 flex-col items-center gap-4 md:flex-row md:gap-6">
+                <UserAvatar src={user.image} alt={user.name} />
+                <div className="min-w-0">
+                    <h1 className="mb-1.25 font-jane text-[22px] tracking-[0.12em] break-words text-t-1 uppercase md:text-[30px]">
                         {user.name}
                     </h1>
-                    <p className="text-grey/40 font-medium">{user.email}</p>
+                    <p className="text-[15px] break-all text-t-3">
+                        {user.email}
+                    </p>
                 </div>
             </div>
-            <SignOutButton />
+            <SignOutButton className="max-md:w-full" />
         </div>
     );
 }

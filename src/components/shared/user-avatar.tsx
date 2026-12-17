@@ -1,26 +1,32 @@
-import { Skeleton } from '@/components/ui/skeleton';
 import { User as UserIcon } from 'lucide-react';
 import Image from 'next/image';
 
+import { cn } from '@/lib/utils';
+
 interface UserAvatarProps {
     src?: string | null;
-    alt?: string;
-    isLoading?: boolean;
+    alt: string;
+    className?: string;
 }
 
-export function UserAvatar({
-    src,
-    alt = 'User avatar',
-    isLoading = false,
-}: UserAvatarProps) {
-    if (isLoading) {
-        return <Skeleton className="w-20 h-20 rounded-full" />;
-    }
-
+/**
+ * Аватар в шапке профиля (лист `b35`, `.pf-ava`): круг 80 на янтарной
+ * подложке. Со снимком — снимок; без снимка — значок человека.
+ *
+ * Скелета загрузки здесь нет нарочно: профиль отрисовывается на сервере
+ * вместе с данными, ждать нечего. Прежний `isLoading={!user.image}`
+ * показывал вечный серый круг всем, кто вошёл почтой (задача 30,
+ * сценарий 2). `data-avatar` — для теста.
+ */
+export function UserAvatar({ src, alt, className }: UserAvatarProps) {
     return (
-        <div
-            className="w-20 h-20 rounded-full bg-amber-500/20 border border-amber-500/30 
-                       flex items-center justify-center overflow-hidden shadow-even-md "
+        <span
+            data-testid="profile-avatar"
+            data-avatar={src ? 'image' : 'icon'}
+            className={cn(
+                'inline-flex size-20 flex-none items-center justify-center overflow-hidden rounded-pill border border-acc/34 bg-acc/20 text-acc-text',
+                className
+            )}
         >
             {src ? (
                 <Image
@@ -28,11 +34,15 @@ export function UserAvatar({
                     alt={alt}
                     width={80}
                     height={80}
-                    className="w-full h-full object-cover rounded-full"
+                    className="size-full object-cover"
                 />
             ) : (
-                <UserIcon className="w-10 h-10 text-amber-500" />
+                <UserIcon
+                    className="size-10"
+                    strokeWidth={1.7}
+                    aria-hidden="true"
+                />
             )}
-        </div>
+        </span>
     );
 }

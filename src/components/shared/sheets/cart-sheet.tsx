@@ -14,6 +14,7 @@ import {
 import { useShopToasts } from '@/hooks/use-shop-toasts';
 import { Link } from '@/i18n/navigation';
 import { useSession } from '@/lib/auth-client';
+import { cartTotal } from '@/lib/cart-total';
 import { AuthDialog } from '../auth/auth-dialog';
 import { CheckoutLinkLabel } from './checkout-button';
 import { SheetEmpty, SheetHead } from './sheet-parts';
@@ -37,7 +38,7 @@ export function CartSheet({ children }: CartSheetProps) {
 
     const cart = useShopStore(state => state.cart);
     const removeFromCart = useShopStore(state => state.removeFromCart);
-    const total = cart.reduce((sum, item) => sum + item.price, 0);
+    const total = cartTotal(cart);
 
     const { data: session } = useSession();
     const isAuthenticated = !!session?.user;

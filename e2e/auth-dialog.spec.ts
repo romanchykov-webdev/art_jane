@@ -103,8 +103,14 @@ async function openDialog(page: Page): Promise<Locator> {
     return dialog;
 }
 
+/**
+ * Видимые тосты. Уходящий sonner держит в DOM ещё на время анимации с
+ * `data-removed="true"`: после ожидания 429 тост «Слишком много попыток»
+ * лежал рядом с новым, и проверка текста падала на двух элементах
+ * (найдено в задаче 30, когда регистраций в прогоне стало больше).
+ */
 function toast(page: Page): Locator {
-    return page.locator('[data-sonner-toast]');
+    return page.locator('[data-sonner-toast]:not([data-removed="true"])');
 }
 
 /** Запросы входа и регистрации, ушедшие со страницы. */

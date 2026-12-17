@@ -46,21 +46,20 @@ export default async function ProfilePage({
 
     const orders = userData.orders;
 
+    // `<main>` — у раскладки (`[locale]/layout.tsx`): второй внутри него
+    // был лишним ориентиром для чтения с экрана (задача 30, сценарий 8).
     return (
-        <main className="min-h-screen pt-32 pb-20 px-4 md:px-8">
-            <div className="max-w-5xl mx-auto">
-                {/* Go tu home and logo */}
+        <div className="px-4 pt-32 pb-20 md:px-8">
+            <div className="mx-auto max-w-5xl">
                 <LogoGoHome
-                    classNameWrapper="mb-12"
-                    classNameLogo="items-center justify-center flex-1"
+                    classNameWrapper="mb-8 md:mb-12"
+                    classNameLogo="flex-1 items-center justify-center max-md:[&>span]:text-2xl"
                 />
 
-                {/* Profile data header */}
                 <ProfileHeader user={userData} />
 
-                {/* tabs sections and content */}
                 <ProfileTabs orders={orders} />
             </div>
-        </main>
+        </div>
     );
 }

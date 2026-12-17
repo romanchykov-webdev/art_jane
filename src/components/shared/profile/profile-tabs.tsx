@@ -2,84 +2,96 @@
 
 import { Prisma } from '@/generated/prisma';
 import { Heart, Package, ShoppingCart } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 
 import { AnimatedProfileList } from '@/components/shared/profile/animated-profile-list';
 import { EmptyTabState } from '@/components/shared/profile/empty-tab-state';
 import { OrderCard } from '@/components/shared/profile/order-card';
 import { TabTriggerItem } from '@/components/shared/profile/tab-trigger-item';
+import { useShopStore } from '@/components/shop-store-provider';
 import { Tabs, TabsContent, TabsList } from '@/components/ui/tabs';
 
-import { useShopStore } from '@/components/shop-store-provider';
 type ProfileOrder = Prisma.OrderGetPayload<{
     include: { items: { include: { product: true } } };
 }>;
+
 interface ProfileTabsProps {
     orders: ProfileOrder[];
 }
+
+/**
+ * Вкладки профиля (листы `b35`, `b36`): «Избранное», «Корзина», «Заказы»
+ * со счётчиками. Избранное и корзина — из стора, одного источника со
+ * шторками: убрал вещь — число, строка и итог меняются сразу (сценарий 3).
+ *
+ * Полоса — ниша `ui/tabs`; на телефоне вкладки столбиком в три строки
+ * (подтверждено на `b35`). Скругление полосы в столбик — 32 (выступ 28 +
+ * отступ 4): таблетка высотой в три вкладки срезала бы углы крайних.
+ */
 export function ProfileTabs({ orders }: ProfileTabsProps) {
-    const currentFavorites = useShopStore(state => state.favorites);
-    const currentCart = useShopStore(state => state.cart);
+    const t = useTranslations('profile');
+    const favorites = useShopStore(state => state.favorites);
+    const cart = useShopStore(state => state.cart);
+
+    const iconProps = { strokeWidth: 1.6 } as const;
 
     return (
-        <Tabs defaultValue="collection" className="w-full">
-            <TabsList className="grid w-full grid-cols-1 md:grid-cols-3 bg-white/5 border border-white/10 p-1 rounded-2xl h-auto md:h-16 mb-8 gap-1 md:gap-0 ">
-                <TabTriggerItem value="collection">
-                    <span className="cursor-pointer">
-                        MY COLLECTION ({currentFavorites.length})
-                    </span>
-                </TabTriggerItem>
-
-                <TabTriggerItem value="reservations">
-                    <span className="cursor-pointer">
-                        RESERVATIONS ({currentCart.length})
-                    </span>
-                </TabTriggerItem>
-
-                <TabTriggerItem value="orders">
-                    <span className="cursor-pointer">
-                        ORDER HISTORY ({orders.length})
-                    </span>
-                </TabTriggerItem>
+        <Tabs defaultValue="favorites" className="w-full">
+            <TabsList
+                aria-label={t('tabs.label')}
+                className="mb-8 grid grid-cols-1 max-md:rounded-[32px] md:grid-cols-3"
+            >
+                <TabTriggerItem
+                    value="favorites"
+                    label={t('tabs.favorites')}
+                    count={favorites.length}
+                />
+                <TabTriggerItem
+                    value="cart"
+                    label={t('tabs.cart')}
+                    count={cart.length}
+                />
+                <TabTriggerItem
+                    value="orders"
+                    label={t('tabs.orders')}
+                    count={orders.length}
+                />
             </TabsList>
 
-            <TabsContent value="collection" className="space-y-6">
-                {currentFavorites.length > 0 ? (
-                    <AnimatedProfileList
-                        type="favorite"
-                        items={currentFavorites}
-                    />
+            <TabsContent value="favorites">
+                {favorites.length > 0 ? (
+                    <AnimatedProfileList type="favorite" items={favorites} />
                 ) : (
                     <EmptyTabState
-                        icon={<Heart className="w-12 h-12 text-white/10" />}
-                        text="Your collection is empty"
+                        icon={<Heart {...iconProps} />}
+                        text={t('empty.favorites')}
                     />
                 )}
             </TabsContent>
 
-            <TabsContent value="reservations" className="space-y-6">
-                {currentCart.length > 0 ? (
-                    <AnimatedProfileList type="cart" items={currentCart} />
+            <TabsContent value="cart">
+                {cart.length > 0 ? (
+                    <AnimatedProfileList type="cart" items={cart} />
                 ) : (
                     <EmptyTabState
-                        icon={
-                            <ShoppingCart className="w-12 h-12 text-white/10" />
-                        }
-                        text="No active reservations"
+                        icon={<ShoppingCart {...iconProps} />}
+                        text={t('empty.cart')}
                     />
                 )}
             </TabsContent>
 
-            <TabsContent value="orders" className="space-y-6">
+            <TabsContent value="orders">
+                {/* Карточка заказа и номер `JA-…` — задача 31. */}
                 {orders.length > 0 ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                         {orders.map(order => (
                             <OrderCard key={order.id} order={order} />
                         ))}
                     </div>
                 ) : (
                     <EmptyTabState
-                        icon={<Package className="w-12 h-12 text-white/10" />}
-                        text="No previous orders"
+                        icon={<Package {...iconProps} />}
+                        text={t('empty.orders')}
                     />
                 )}
             </TabsContent>
