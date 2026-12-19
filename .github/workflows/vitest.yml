@@ -11,12 +11,28 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 10
 
+        # Тесты логики с базой (`*.db.test.ts`, с задачи 31): выдача номера
+        # заказа и миграция проверяются только настоящим Postgres. Та же
+        # версия, что в `playwright.yml`.
+        services:
+            postgres:
+                image: postgres:16
+                env:
+                    POSTGRES_USER: postgres
+                    POSTGRES_PASSWORD: postgres
+                    POSTGRES_DB: jane_art_test
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd pg_isready
+                    --health-interval 10s
+                    --health-timeout 5s
+                    --health-retries 5
+
         env:
-            # prisma.config.ts читает DIRECT_URL на старте, даже когда команда
-            # к базе не обращается (как `prisma validate`). Заглушки хватает:
-            # соединение здесь не открывается.
-            DIRECT_URL: postgresql://user:pass@localhost:5432/placeholder
-            DATABASE_URL: postgresql://user:pass@localhost:5432/placeholder
+            # PgBouncer в CI нет, поэтому DATABASE_URL и DIRECT_URL совпадают.
+            DIRECT_URL: postgresql://postgres:postgres@localhost:5432/jane_art_test
+            DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jane_art_test
 
         steps:
             - uses: actions/checkout@v4
@@ -34,6 +50,11 @@ jobs:
             # type-check + lint + format:check + prisma validate одной командой
             - name: Run checks
               run: npm run check
+
+            # Схема для тестов с базой — той же историей миграций, что у
+            # приложения.
+            - name: Apply migrations
+              run: npx prisma migrate deploy
 
             - name: Run unit tests
               run: npm run test:run

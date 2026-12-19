@@ -26,22 +26,7 @@ export default async function ProfilePage({
     }
 
     // 2. Запрашиваем пользователя + достаем orders
-    const userData = await prisma.user.findUnique({
-        where: { id: session.user.id },
-        include: {
-            favorites: { include: { product: true } },
-            cartItems: { include: { product: true } },
-            orders: {
-                include: {
-                    items: {
-                        include: { product: true },
-                    },
-                },
-                orderBy: { createdAt: 'desc' },
-            },
-        },
-    });
-
+    const { userData, now } = await loadProfile(session.user.id);
     if (!userData) return redirect({ href: '/', locale });
 
     const orders = userData.orders;
@@ -58,8 +43,57 @@ export default async function ProfilePage({
 
                 <ProfileHeader user={userData} />
 
-                <ProfileTabs orders={orders} />
+                <ProfileTabs orders={orders} now={now} />
             </div>
         </div>
     );
+}
+
+/**
+ * Пользователь со всем, что показывает профиль, и время запроса — от него
+ * считается таймер брони на карточках заказов (задача 31). Время берётся
+ * здесь, а не в теле страницы: рендер обязан быть чистым.
+ */
+async function loadProfile(userId: string) {
+    const userData = await prisma.user.findUnique({
+        where: { id: userId },
+        include: {
+            favorites: { include: { product: true } },
+            cartItems: { include: { product: true } },
+            // Карточке заказа (`b37`) — номер, статус, снимок доставки и
+            // суммы, позиции со снимком цены и названия; от вещи — только
+            // адрес и фото.
+            orders: {
+                select: {
+                    id: true,
+                    number: true,
+                    status: true,
+                    createdAt: true,
+                    updatedAt: true,
+                    totalAmount: true,
+                    customerName: true,
+                    customerPhone: true,
+                    shippingStreet: true,
+                    shippingPostalCode: true,
+                    shippingCity: true,
+                    shippingState: true,
+                    shippingCountry: true,
+                    items: {
+                        select: {
+                            id: true,
+                            priceAtOrder: true,
+                            titleAtOrder: true,
+                            product: {
+                                select: { slug: true, thumbnailFront: true },
+                            },
+                        },
+                        orderBy: { createdAt: 'asc' },
+                    },
+                },
+                orderBy: { createdAt: 'desc' },
+            },
+        },
+    });
+
+    return { userData, now: Date.now() };
 }

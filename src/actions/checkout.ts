@@ -4,6 +4,8 @@ import { ProductStatus } from '@/generated/prisma';
 import { getPathname } from '@/i18n/navigation';
 import { auth } from '@/lib/auth';
 import { acquireCheckoutLock, releaseCheckoutLock } from '@/lib/checkout-lock';
+import { nextOrderNumber } from '@/lib/order-number';
+import { STRIPE_SESSION_MINUTES } from '@/lib/order-status';
 import { releaseOrder } from '@/lib/orders';
 import { prisma } from '@/lib/prisma';
 import { stripe } from '@/lib/stripe';
@@ -38,7 +40,6 @@ const DB_RESERVATION_MINUTES = 40;
 // после переноса под [locale] путь '/checkout' молча перестал бы обновлять
 // страницу. Шаблон с 'page' обновляет оформление на всех языках.
 const CHECKOUT_ROUTE = '/[locale]/checkout';
-const STRIPE_SESSION_MINUTES = 32;
 
 type TxResult = {
     orderId: string;
@@ -227,8 +228,18 @@ export async function createCheckoutSession(
                             );
                         }
 
+                        // Номер — в этой же транзакции: строка счётчика
+                        // держится до её конца, поэтому одновременный заказ
+                        // получит следующий номер, а откат (цена изменилась,
+                        // вещь ушла) вернёт и номер. Дата номера и
+                        // `createdAt` — одно мгновение.
+                        const createdAt = new Date();
+                        const number = await nextOrderNumber(tx, createdAt);
+
                         const order = await tx.order.create({
                             data: {
+                                number,
+                                createdAt,
                                 status: 'PENDING',
                                 userId: userId,
                                 customerEmail: customer.email,
