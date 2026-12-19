@@ -77,6 +77,12 @@ model Product {
 
 model Order {
   id               String      @id @default(uuid())
+
+  // Номер для людей: `JA-260929-041` — дата создания по Риму и порядковый
+  // за день (задача 31, `src/lib/order-number.ts`). Выдаётся в транзакции
+  // оформления через `OrderNumberCounter`.
+  number           String      @unique
+
   status           OrderStatus @default(PENDING)
   
   // Данные для гостя
@@ -115,6 +121,15 @@ model Order {
   @@index([userId]) //Индекс для быстрого поиска заказов юзера
   @@index([guestId])          // + NEW
   @@index([status, expiresAt]) // + NEW: для крона, чистящего протухшие PENDING-заказы
+}
+
+// Счётчик номеров заказов по дням (задача 31): строка на день по Риму,
+// `last` — последний выданный порядковый. Выдача — атомарным
+// INSERT … ON CONFLICT … RETURNING в транзакции, создающей заказ, поэтому
+// два одновременных заказа не получат один номер.
+model OrderNumberCounter {
+  day  DateTime @id @db.Date
+  last Int
 }
 
 // история заказов 

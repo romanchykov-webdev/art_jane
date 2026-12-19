@@ -68,6 +68,9 @@ async function seed(tx: Prisma.TransactionClient): Promise<void> {
     await tx.cartItem.deleteMany();
     await tx.favorite.deleteMany();
     await tx.order.deleteMany();
+    // Заказов нет — и счётчик номеров с нуля: иначе первый заказ дня после
+    // сида получил бы не `001`.
+    await tx.orderNumberCounter.deleteMany();
     await tx.product.deleteMany();
     await tx.category.deleteMany();
 

@@ -1,22 +1,20 @@
 'use client';
 
-import { Prisma } from '@/generated/prisma';
 import { Heart, Package, ShoppingCart } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { AnimatedProfileList } from '@/components/shared/profile/animated-profile-list';
 import { EmptyTabState } from '@/components/shared/profile/empty-tab-state';
-import { OrderCard } from '@/components/shared/profile/order-card';
+import { type OrderCardData } from '@/components/shared/profile/order-card';
+import { OrderList } from '@/components/shared/profile/order-list';
 import { TabTriggerItem } from '@/components/shared/profile/tab-trigger-item';
 import { useShopStore } from '@/components/shop-store-provider';
 import { Tabs, TabsContent, TabsList } from '@/components/ui/tabs';
 
-type ProfileOrder = Prisma.OrderGetPayload<{
-    include: { items: { include: { product: true } } };
-}>;
-
 interface ProfileTabsProps {
-    orders: ProfileOrder[];
+    orders: OrderCardData[];
+    /** Время запроса — для таймера брони на карточках заказов. */
+    now: number;
 }
 
 /**
@@ -28,7 +26,7 @@ interface ProfileTabsProps {
  * (подтверждено на `b35`). Скругление полосы в столбик — 32 (выступ 28 +
  * отступ 4): таблетка высотой в три вкладки срезала бы углы крайних.
  */
-export function ProfileTabs({ orders }: ProfileTabsProps) {
+export function ProfileTabs({ orders, now }: ProfileTabsProps) {
     const t = useTranslations('profile');
     const favorites = useShopStore(state => state.favorites);
     const cart = useShopStore(state => state.cart);
@@ -81,13 +79,8 @@ export function ProfileTabs({ orders }: ProfileTabsProps) {
             </TabsContent>
 
             <TabsContent value="orders">
-                {/* Карточка заказа и номер `JA-…` — задача 31. */}
                 {orders.length > 0 ? (
-                    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                        {orders.map(order => (
-                            <OrderCard key={order.id} order={order} />
-                        ))}
-                    </div>
+                    <OrderList orders={orders} serverNow={now} />
                 ) : (
                     <EmptyTabState
                         icon={<Package {...iconProps} />}
