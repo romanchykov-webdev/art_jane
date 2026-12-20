@@ -41,7 +41,19 @@ export default async function ProfilePage({
                     classNameLogo="flex-1 items-center justify-center max-md:[&>span]:text-2xl"
                 />
 
-                <ProfileHeader user={userData} />
+                <ProfileHeader
+                    user={userData}
+                    details={{
+                        firstName: userData.firstName,
+                        lastName: userData.lastName,
+                        phone: userData.phone,
+                        street: userData.street,
+                        city: userData.city,
+                        state: userData.state,
+                        country: userData.country,
+                        postalCode: userData.postalCode,
+                    }}
+                />
 
                 <ProfileTabs orders={orders} now={now} />
             </div>
