@@ -7,6 +7,7 @@ import { acquireCheckoutLock, releaseCheckoutLock } from '@/lib/checkout-lock';
 import { nextOrderNumber } from '@/lib/order-number';
 import { STRIPE_SESSION_MINUTES } from '@/lib/order-status';
 import { releaseOrder } from '@/lib/orders';
+import { getSafeErrorData } from '@/lib/safe-error';
 import { prisma } from '@/lib/prisma';
 import { stripe } from '@/lib/stripe';
 import {
@@ -50,28 +51,6 @@ type TxResult = {
         title: string;
     }[];
 };
-
-// Безопасный парсер логов
-function getSafeErrorData(error: unknown) {
-    if (error instanceof Error) {
-        // Безопасное расширение типа
-        const e = error as Error & { code?: string | number };
-        if (e.name === 'PrismaClientValidationError') {
-            return { name: e.name, message: '[CENSORED_PII]', code: e.code };
-        }
-        return { name: e.name, message: e.message, code: e.code };
-    }
-    if (typeof error === 'object' && error !== null) {
-        // Строгая типизация объекта
-        const e = error as Record<string, unknown>;
-        return {
-            name: typeof e.name === 'string' ? e.name : 'Unknown',
-            message: typeof e.message === 'string' ? e.message : 'Unknown',
-            code: e.code,
-        };
-    }
-    return { name: 'UnknownError', message: String(error) };
-}
 
 export async function createCheckoutSession(
     data: CustomerInfo,
