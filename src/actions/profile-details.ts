@@ -5,6 +5,7 @@ import { headers } from 'next/headers';
 
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { getSafeErrorData } from '@/lib/safe-error';
 import {
     SECTION_FIELDS,
     detailsErrors,
@@ -83,7 +84,9 @@ export async function saveProfileDetails(
             select: { id: true },
         });
     } catch (error) {
-        console.error('[SAVE_PROFILE_DETAILS_ERROR]', error);
+        // Без личных данных: ошибка проверки Prisma перечисляет аргументы
+        // вызова — имя, телефон и адрес.
+        console.error('[SAVE_PROFILE_DETAILS_ERROR]', getSafeErrorData(error));
         return { ok: false, code: 'INTERNAL' };
     }
 
