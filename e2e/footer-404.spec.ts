@@ -200,11 +200,12 @@ test.describe('футер', () => {
         await expect(tiktok).toHaveAttribute('target', '_blank');
         await expect(tiktok).toHaveAttribute('rel', /\bnoopener\b/);
 
-        // До К6 «О художнице» — 404, но с футером (решение 13 декабря).
+        // С К6 (задача 33) — страница, а не 404; подробно —
+        // `about-legal.spec.ts`.
         await f.getByRole('link', { name: 'О художнице' }).click();
         await expect(page).toHaveURL('/ru/about');
         await expect(
-            page.getByRole('heading', { level: 1, name: 'Страницы нет' })
+            page.getByRole('heading', { level: 1, name: 'Jane' })
         ).toBeVisible();
     });
 
