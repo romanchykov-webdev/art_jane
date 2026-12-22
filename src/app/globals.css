@@ -319,6 +319,13 @@
     }
 }
 
+/* Панель владельца (задача 34): футера и плавающих кнопок витрины на её
+   листах нет. По открывшейся панели, а не по адресу: не владелец получает
+   по тому же адресу обычную 404 сайта — с футером, как везде. */
+body:has([data-panel-shell]) [data-site-chrome] {
+    display: none;
+}
+
 /* Системная настройка «уменьшить движение»: снимаются CSS-анимации и
    переходы, в том числе `animate-in` шторок и окон и плавная прокрутка.
    Анимации framer-motion снимает `MotionProvider` (src/components/shared). */
@@ -732,6 +739,15 @@
         color: #3b2504;
         border-right: 1px solid rgba(255, 255, 255, 0.4);
         border-bottom: 1px solid rgba(255, 255, 255, 0.4);
+    }
+
+    /* Истёкшая бронь — только в панели (`b40`): та же гамма, что у брони,
+       но форма полая, пунктирная: держать уже не держит. */
+    .pr-badge--stale {
+        gap: 8px;
+        background: color-mix(in srgb, var(--acc) 14%, transparent);
+        border: 1px dashed color-mix(in srgb, var(--acc) 70%, transparent);
+        color: var(--acc-text);
     }
 
     /* ── галочка ──
