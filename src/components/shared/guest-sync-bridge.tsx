@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 
 import { useShopStoreApi } from '@/components/shop-store-provider';
+import { syncFailureNotice } from '@/lib/guest-sync';
 
 export function GuestSyncBridge() {
     const { data: session, isPending } = useSession();
@@ -40,11 +41,13 @@ export function GuestSyncBridge() {
                         .initStore(result.data.cart, result.data.favorites);
                     router.refresh();
                 } else if (!result.success) {
-                    console.error('[GUEST_SYNC_BRIDGE_ERROR]', result.error);
-                    // Предупреждение, не ошибка (`b28`): вещи на месте,
-                    // слияние повторится при следующей загрузке.
-                    toast.warning(t('cartSyncFailed'));
                     hasSyncedRef.current = false;
+                    // Вышел, пока слияние было в пути, — молча; настоящий
+                    // сбой — предупреждение (`syncFailureNotice`).
+                    const notice = syncFailureNotice(result.code);
+                    if (notice === null) return;
+                    console.error('[GUEST_SYNC_BRIDGE_ERROR]', result.error);
+                    toast.warning(t(notice));
                 }
             } catch (error) {
                 console.error('[GUEST_SYNC_BRIDGE_EXCEPTION]', error);

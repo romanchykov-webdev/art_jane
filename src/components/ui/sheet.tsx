@@ -56,12 +56,18 @@ const sheetVariants = cva(
 
 interface SheetContentProps
     extends React.ComponentPropsWithoutRef<typeof SheetPrimitive.Content>,
-        VariantProps<typeof sheetVariants> {}
+        VariantProps<typeof sheetVariants> {
+    /**
+     * Без круглой «Закрыть»: шторка фильтра панели (`b43`) — только ручка,
+     * закрывается выбором, затемнением или Esc.
+     */
+    hideClose?: boolean;
+}
 
 const SheetContent = React.forwardRef<
     React.ElementRef<typeof SheetPrimitive.Content>,
     SheetContentProps
->(({ side = 'right', className, children, ...props }, ref) => {
+>(({ side = 'right', className, children, hideClose, ...props }, ref) => {
     const t = useTranslations('common.actions');
 
     return (
@@ -74,10 +80,12 @@ const SheetContent = React.forwardRef<
                 {...props}
             >
                 {children}
-                <SheetPrimitive.Close className="ds-x absolute right-5 top-5">
-                    <X className="h-[15px] w-[15px]" aria-hidden="true" />
-                    <span className="sr-only">{t('close')}</span>
-                </SheetPrimitive.Close>
+                {!hideClose && (
+                    <SheetPrimitive.Close className="ds-x absolute right-5 top-5">
+                        <X className="h-[15px] w-[15px]" aria-hidden="true" />
+                        <span className="sr-only">{t('close')}</span>
+                    </SheetPrimitive.Close>
+                )}
             </SheetPrimitive.Content>
         </SheetPortal>
     );

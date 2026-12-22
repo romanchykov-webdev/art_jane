@@ -19,6 +19,8 @@
         "prisma:deploy": "prisma migrate deploy",
         "prisma:studio": "prisma studio",
         "prisma:seed": "prisma db seed",
+        "admin:grant": "tsx scripts/admin-role.ts grant",
+        "admin:revoke": "tsx scripts/admin-role.ts revoke",
         "check": "npm run type-check && npm run lint && npm run format:check && npm run prisma:validate",
         "check:fix": "npm run type-check && npm run lint:fix && npm run format && npm run prisma:format",
         "postinstall": "prisma generate",

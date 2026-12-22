@@ -2,6 +2,7 @@
 
 import { auth } from '@/lib/auth';
 import { clearGuestId, getGuestId } from '@/lib/guest';
+import type { SyncFailure } from '@/lib/guest-sync';
 import { mapToStoreProduct } from '@/lib/mappers';
 import { prisma } from '@/lib/prisma';
 import { StoreProduct } from '@/types/product';
@@ -12,7 +13,15 @@ export type SyncResult =
           success: true;
           data: { cart: StoreProduct[]; favorites: StoreProduct[] } | null;
       }
-    | { success: false; error: string };
+    | {
+          success: false;
+          /**
+           * `UNAUTHORIZED` — сессии уже нет: человек вышел, пока слияние
+           * было в пути (доводка задачи 34). Сливать некуда, это не сбой.
+           */
+          code: SyncFailure;
+          error: string;
+      };
 
 export async function syncGuestDataToUser(): Promise<SyncResult> {
     // 1. Проверяем, есть ли вообще гостевая кука
@@ -28,7 +37,7 @@ export async function syncGuestDataToUser(): Promise<SyncResult> {
     });
 
     if (!session?.user) {
-        return { success: false, error: 'Unauthorized' };
+        return { success: false, code: 'UNAUTHORIZED', error: 'Unauthorized' };
     }
 
     const userId = session.user.id;
@@ -143,6 +152,10 @@ export async function syncGuestDataToUser(): Promise<SyncResult> {
         };
     } catch (error) {
         console.error('[SYNC_GUEST_DATA_ERROR]', error);
-        return { success: false, error: 'Failed to synchronize data' };
+        return {
+            success: false,
+            code: 'FAILED',
+            error: 'Failed to synchronize data',
+        };
     }
 }

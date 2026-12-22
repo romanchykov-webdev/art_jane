@@ -1,6 +1,22 @@
 import { defineConfig, devices } from '@playwright/test';
 import { BUYER_STATE } from './e2e/buyer-user';
 
+/**
+ * Свой адрес клиента у каждого проекта (доводка задачи 34). Лимит
+ * better-auth считается по адресу и пути, а окно скользящее: счётчик
+ * сбрасывается только после 10 секунд тишины на пути. В общем прогоне все
+ * проекты ходили с одного `127.0.0.1`, тишины не бывало, и запросы
+ * `/api/auth/get-session` (их шлёт каждая загрузка страницы) за прогон
+ * переваливали за 100 — после входа сессия получала 429, значок
+ * вошедшего не появлялся. `next start` пришедший `x-forwarded-for` не
+ * перезаписывает, better-auth берёт из него первый адрес. Адреса — из
+ * диапазона для документации (`192.0.2.0/24`, RFC 5737); лимит остаётся
+ * настоящим, но у каждого проекта свой.
+ */
+function clientIp(n: number) {
+    return { extraHTTPHeaders: { 'x-forwarded-for': `192.0.2.${n}` } };
+}
+
 export default defineConfig({
     // Спеки Playwright держим отдельно от src/: у vitest свой раннер, и в
     // vitest.config.ts этот каталог явно исключён.
@@ -27,12 +43,23 @@ export default defineConfig({
     projects: [
         {
             name: 'chromium',
-            use: { ...devices['Desktop Chrome'] },
+            use: { ...devices['Desktop Chrome'], ...clientIp(1) },
             testIgnore: [
                 /buyer\//,
                 /auth-dialog\.spec\.ts$/,
                 /profile\.spec\.ts$/,
+                /panel\.spec\.ts$/,
             ],
+        },
+        // Панель владельца (задача 34) — со своим владельцем `e2e-…` и
+        // ролью `ADMIN`, после `setup`: тот перед регистрацией удаляет всех
+        // `e2e-%` и снёс бы владельца посреди прогона. Покупателя для
+        // сценария 2 берёт у `setup` (`BUYER_STATE`).
+        {
+            name: 'panel',
+            testMatch: /panel\.spec\.ts$/,
+            use: { ...devices['Desktop Chrome'], ...clientIp(2) },
+            dependencies: ['setup'],
         },
         // Профиль (задача 30) — со своим покупателем, а не общим `buyer`:
         // спек нажимает «Выйти» и опустошает избранное и корзину (решение
@@ -41,7 +68,7 @@ export default defineConfig({
         {
             name: 'profile',
             testMatch: /(?<!buyer\/)profile\.spec\.ts$/,
-            use: { ...devices['Desktop Chrome'] },
+            use: { ...devices['Desktop Chrome'], ...clientIp(3) },
             dependencies: ['setup'],
         },
         // Окно входа (задача 29) — гостем, но после `setup`: спек заводит
@@ -51,12 +78,13 @@ export default defineConfig({
         {
             name: 'auth',
             testMatch: /auth-dialog\.spec\.ts$/,
-            use: { ...devices['Desktop Chrome'] },
+            use: { ...devices['Desktop Chrome'], ...clientIp(4) },
             dependencies: ['setup'],
         },
         {
             name: 'setup',
             testMatch: /buyer\.setup\.ts$/,
+            use: clientIp(5),
             teardown: 'teardown',
         },
         {
@@ -66,7 +94,11 @@ export default defineConfig({
         {
             name: 'buyer',
             testMatch: /buyer\/.*\.spec\.ts$/,
-            use: { ...devices['Desktop Chrome'], storageState: BUYER_STATE },
+            use: {
+                ...devices['Desktop Chrome'],
+                ...clientIp(6),
+                storageState: BUYER_STATE,
+            },
             dependencies: ['setup'],
         },
     ],

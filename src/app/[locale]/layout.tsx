@@ -61,11 +61,18 @@ export default async function LocaleLayout({ children, params }: Props) {
                             {/* Футер (b51): после main — на коротких
                                 экранах (404) прижат к низу окна. На
                                 оформлении его нет: там короткая строка К3. */}
-                            <HideOnCheckout>
-                                <SiteFooter />
-                            </HideOnCheckout>
+                            {/* `data-site-chrome` — витрина: в панели
+                                владельца футера и плавающих кнопок нет
+                                (задача 34, `globals.css`). */}
+                            <div data-site-chrome className="contents">
+                                <HideOnCheckout>
+                                    <SiteFooter />
+                                </HideOnCheckout>
+                            </div>
                             <Toaster />
-                            <MobileFabs />
+                            <div data-site-chrome className="contents">
+                                <MobileFabs />
+                            </div>
                         </ShopStoreProvider>
                     </MotionProvider>
                 </NextIntlClientProvider>

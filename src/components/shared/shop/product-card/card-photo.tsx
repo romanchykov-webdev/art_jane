@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Image from 'next/image';
 import { useRef, useState } from 'react';
@@ -12,7 +12,8 @@ import { cn } from '@/lib/utils';
 export type Side = 'front' | 'back';
 
 interface Props {
-    href: string;
+    /** Страница вещи; `null` — фото никуда не ведёт (панель, задача 34). */
+    href: string | null;
     title: string;
     front: string;
     back: string;
@@ -20,8 +21,15 @@ interface Props {
     onFlip: () => void;
     /** Продана или забронирована — фото обесцвечено (`b31`). */
     gone: boolean;
-    badge: { text: string; tone: 'sold' | 'hold' } | null;
+    /** `stale` — истёкшая бронь, только в панели (`b40`): полая пунктирная. */
+    badge: { text: string; tone: 'sold' | 'hold' | 'stale' } | null;
     priority: boolean;
+    /**
+     * Стрелки: на витрине — только у мыши и при наведении; в панели —
+     * всегда, и на телефоне тоже (`b40`, расхождение сознательное):
+     * владелец ими проверяет, что обе фотографии встали правильно.
+     */
+    arrows?: 'hover' | 'always';
 }
 
 const SIZES = '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw';
@@ -45,6 +53,7 @@ export function CardPhoto({
     gone,
     badge,
     priority,
+    arrows = 'hover',
 }: Props) {
     const t = useTranslations('shop.card');
     const [loaded, setLoaded] = useState({ front: false, back: false });
@@ -101,8 +110,22 @@ export function CardPhoto({
         />
     );
 
-    const arrow =
-        'glass absolute top-1/2 z-12 hidden size-8.5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-pill text-t-1 opacity-0 transition-opacity duration-200 [@media(hover:hover)]:inline-flex group-hover/card:opacity-100 focus-visible:opacity-100 focus-visible:shadow-[var(--focus-ring)] outline-none';
+    const arrow = cn(
+        'glass absolute top-1/2 z-12 size-8.5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-pill text-t-1 transition-opacity duration-200 focus-visible:shadow-[var(--focus-ring)] outline-none',
+        arrows === 'always'
+            ? 'inline-flex'
+            : 'hidden opacity-0 [@media(hover:hover)]:inline-flex group-hover/card:opacity-100 focus-visible:opacity-100'
+    );
+
+    const photos = (
+        <>
+            {!loaded[side] && !priority && (
+                <span className="absolute inset-0 animate-pulse bg-well" />
+            )}
+            {image('front')}
+            {image('back')}
+        </>
+    );
 
     return (
         <div
@@ -114,17 +137,17 @@ export function CardPhoto({
             onPointerCancel={onPointerCancel}
             onClickCapture={onClickCapture}
         >
-            <Link
-                href={href}
-                className="absolute inset-0 block"
-                draggable={false}
-            >
-                {!loaded[side] && !priority && (
-                    <span className="absolute inset-0 animate-pulse bg-well" />
-                )}
-                {image('front')}
-                {image('back')}
-            </Link>
+            {href === null ? (
+                <div className="absolute inset-0">{photos}</div>
+            ) : (
+                <Link
+                    href={href}
+                    className="absolute inset-0 block"
+                    draggable={false}
+                >
+                    {photos}
+                </Link>
+            )}
 
             {badge && (
                 <span
@@ -133,9 +156,18 @@ export function CardPhoto({
                         'pr-badge font-jane',
                         badge.tone === 'sold'
                             ? 'pr-badge--sold'
-                            : 'pr-badge--hold'
+                            : badge.tone === 'hold'
+                              ? 'pr-badge--hold'
+                              : 'pr-badge--stale'
                     )}
                 >
+                    {badge.tone === 'stale' && (
+                        <TriangleAlert
+                            className="size-3.25"
+                            strokeWidth={2}
+                            aria-hidden="true"
+                        />
+                    )}
                     {badge.text}
                 </span>
             )}

@@ -23,6 +23,14 @@ enum OrderStatus {
   CANCELLED
 }
 
+// 3. РОЛЬ ПОЛЬЗОВАТЕЛЯ (задача 34)
+// ADMIN открывает панель `/[locale]/panel`. Выдаётся и снимается только
+// скриптом `npm run admin:grant` / `admin:revoke`, не через сайт.
+enum UserRole {
+  CUSTOMER
+  ADMIN
+}
+
 /// ==========================================
 // 2. БИЗНЕС-МОДЕЛИ 
 // ==========================================
@@ -247,6 +255,13 @@ model User {
   email         String    @unique
   emailVerified Boolean   @default(false)
   image         String?
+
+  // Роль (задача 34): покупатель по умолчанию. Панель читает её из базы
+  // на каждый запрос (`src/lib/admin.ts`), поэтому снятая роль действует
+  // сразу. better-auth про поле не знает и задать его при регистрации не
+  // даёт.
+  role          UserRole  @default(CUSTOMER)
+
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
