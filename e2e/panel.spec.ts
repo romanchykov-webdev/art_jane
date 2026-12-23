@@ -293,10 +293,14 @@ test.describe('владелец', () => {
         const sections = page.getByRole('navigation', {
             name: 'Разделы панели',
         });
-        await expect(sections.getByRole('link')).toHaveCount(1);
+        // «Вещи» и «Черновики» (задача 37); активный — «Вещи».
+        await expect(sections.getByRole('link')).toHaveCount(2);
         await expect(
             sections.getByRole('link', { name: /^Вещи\s*\d+$/ })
         ).toHaveAttribute('aria-current', 'page');
+        await expect(
+            sections.getByRole('link', { name: /^Черновики\s*\d+$/ })
+        ).not.toHaveAttribute('aria-current', 'page');
         await expect(
             page.getByRole('heading', { name: 'Вещи', level: 1 })
         ).toBeVisible();

@@ -51,6 +51,7 @@ export default defineConfig({
                 /panel\.spec\.ts$/,
                 /panel-form\.spec\.ts$/,
                 /panel-schedule\.spec\.ts$/,
+                /panel-drafts\.spec\.ts$/,
             ],
         },
         // Панель владельца (задача 34) — со своим владельцем `e2e-…` и
@@ -79,6 +80,14 @@ export default defineConfig({
             name: 'panel-schedule',
             testMatch: /panel-schedule\.spec\.ts$/,
             use: { ...devices['Desktop Chrome'], ...clientIp(8) },
+            dependencies: ['setup'],
+        },
+        // Черновики (задача 37) — свой владелец `e2e-…`, после `setup` по
+        // той же причине.
+        {
+            name: 'panel-drafts',
+            testMatch: /panel-drafts\.spec\.ts$/,
+            use: { ...devices['Desktop Chrome'], ...clientIp(9) },
             dependencies: ['setup'],
         },
         {

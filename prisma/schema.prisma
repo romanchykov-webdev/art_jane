@@ -192,9 +192,47 @@ model Category {
   slug        String    @unique 
   
   products    Product[] 
+  // Черновики (задача 37): удаление категории их не держит — у
+  // черновика она становится пустой (`onDelete: SetNull`).
+  drafts      Draft[]
 
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+}
+
+// Черновик вещи (задача 37, лист `b42`): своя таблица, а не статус вещи —
+// черновик физически не может попасть в запрос витрины. Всё
+// необязательно: черновик сохраняется в любом виде.
+//
+// `id` — тот же, что получит вещь при публикации: папка фотографий
+// `shop/<id>/` заводится при открытии формы и не переезжает. Публикация —
+// переход: в одной транзакции создаётся вещь с этим id, черновик
+// удаляется.
+model Draft {
+  id             String    @id
+  title          String?
+  description    String?   @db.Text
+  // В центах, как у вещи.
+  price          Int?
+  size           String?
+  materials      String?
+
+  categoryId     String?
+  category       Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  // Новая категория, заведённая строкой списка формы (решение владельца
+  // 23 декабря): сама категория создаётся при публикации, как у новой
+  // вещи, — до неё на витрине не висит пустая категория.
+  categoryName   String?
+
+  // Публичные адреса фото из папки этого черновика, как у вещи.
+  thumbnailFront String?
+  thumbnailBack  String?
+
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([categoryId])
+  @@index([createdAt])
 }
 
 model SiteSettings {
