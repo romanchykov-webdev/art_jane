@@ -21,7 +21,7 @@ export interface PanelItem {
     size: string;
     categoryId: string;
     createdAt: Date;
-    /** Строк `Favorite` — живой счёт, а не `favoriteCount`. */
+    /** Строк `Favorite` — живой счёт. */
     favorites: number;
     /** Строк `CartItem`. */
     carts: number;

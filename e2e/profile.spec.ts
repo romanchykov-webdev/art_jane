@@ -115,7 +115,6 @@ test.beforeAll(async ({ playwright, baseURL }) => {
             description: 'Вещь для e2e-теста профиля.',
             thumbnailFront: PHOTOS.woman.front,
             thumbnailBack: PHOTOS.woman.back,
-            gallery: [PHOTOS.woman.front, PHOTOS.woman.back],
             sequenceFolder: 'sequence',
             categoryId: category.id,
         };

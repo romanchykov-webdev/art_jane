@@ -36,7 +36,6 @@ beforeAll(async () => {
         size: 'L (Oversize)',
         thumbnailFront: 'https://example.test/front.webp',
         thumbnailBack: 'https://example.test/back.webp',
-        gallery: [],
         sequenceFolder: 'sequence',
         categoryId: category.id,
     };

@@ -1,0 +1,209 @@
+import { z } from 'zod';
+
+import { parseEuros } from './euro-price';
+
+/**
+ * Форма вещи панели (задача 35, лист `b41`): поля, список готовности и
+ * проверка — одна на форму и на экшен. Форма запирает «Опубликовать» по
+ * `missingFields`, экшен перепроверяет тем же `parseItemInput`: аргументы
+ * экшена приходят от клиента.
+ */
+
+/** Категория: из нынешних — или новая, заведённая строкой списка. */
+export type CategoryChoice =
+    | { kind: 'existing'; id: string }
+    | { kind: 'new'; name: string };
+
+/** То, что лежит в форме: всё строками, как в полях. */
+export interface ItemFormValues {
+    /**
+     * Фото лица: путь в хранилище только что загруженного (`shop/<id>/…`)
+     * или адрес уже сохранённого. `null` — не загружено.
+     */
+    front: string | null;
+    back: string | null;
+    title: string;
+    category: CategoryChoice | null;
+    size: string;
+    /** В евро, как ввёл владелец. */
+    price: string;
+    materials: string;
+    description: string;
+}
+
+export type ItemField = keyof ItemFormValues;
+
+/** Строки списка готовности `b41` — в порядке листа. */
+export const READINESS = [
+    'front',
+    'price',
+    'back',
+    'description',
+    'title',
+    'categorySize',
+] as const;
+export type ReadinessKey = (typeof READINESS)[number];
+
+/** Проверенная вещь: так её пишет сервис (`panel-item-service.ts`). */
+export interface ParsedItem {
+    front: string;
+    back: string;
+    title: string;
+    category: CategoryChoice;
+    size: string;
+    /** В центах. */
+    price: number;
+    materials: string | null;
+    description: string;
+}
+
+export type ItemErrorCode =
+    | 'required'
+    | 'tooLong'
+    | 'format'
+    | 'notPositive'
+    | 'tooBig';
+export type ItemErrors = Partial<Record<ItemField, ItemErrorCode>>;
+
+/** Пределы длины — с запасом над самыми длинными значениями сида. */
+export const ITEM_LIMITS = {
+    title: 120,
+    category: 40,
+    size: 40,
+    materials: 200,
+    description: 5000,
+} as const;
+
+export function emptyItemForm(): ItemFormValues {
+    return {
+        front: null,
+        back: null,
+        title: '',
+        category: null,
+        size: '',
+        price: '',
+        materials: '',
+        description: '',
+    };
+}
+
+function filled(value: string | null): boolean {
+    return value !== null && value.trim() !== '';
+}
+
+function hasCategory(category: CategoryChoice | null): boolean {
+    if (!category) return false;
+    return category.kind === 'existing'
+        ? category.id !== ''
+        : filled(category.name);
+}
+
+/**
+ * Чего не хватает до публикации (сценарий 2): строки списка готовности,
+ * которые ещё не закрыты. Цена закрыта, только если она верная — ноль
+ * или «сто» не годятся. Материалы необязательны и в списке их нет.
+ */
+export function missingFields(values: ItemFormValues): ReadinessKey[] {
+    const done: Record<ReadinessKey, boolean> = {
+        front: filled(values.front),
+        back: filled(values.back),
+        title: filled(values.title),
+        categorySize: hasCategory(values.category) && filled(values.size),
+        price: parseEuros(values.price).ok,
+        description: filled(values.description),
+    };
+    return READINESS.filter(key => !done[key]);
+}
+
+const shape = z.object({
+    front: z.string().nullable(),
+    back: z.string().nullable(),
+    title: z.string(),
+    category: z
+        .discriminatedUnion('kind', [
+            z.object({ kind: z.literal('existing'), id: z.string() }),
+            z.object({ kind: z.literal('new'), name: z.string() }),
+        ])
+        .nullable(),
+    size: z.string(),
+    price: z.string(),
+    materials: z.string(),
+    description: z.string(),
+});
+
+function text(
+    value: string,
+    limit: number,
+    required: boolean
+): { value: string; error?: ItemErrorCode } {
+    const trimmed = value.trim();
+    if (required && trimmed === '')
+        return { value: trimmed, error: 'required' };
+    if (trimmed.length > limit) return { value: trimmed, error: 'tooLong' };
+    return { value: trimmed };
+}
+
+/**
+ * Проверка вещи перед записью. Ошибки — по полям, коды, а не тексты:
+ * тексты в словаре (`panel.form.errors`).
+ */
+export function parseItemInput(
+    input: unknown
+): { ok: true; data: ParsedItem } | { ok: false; errors: ItemErrors } {
+    const parsed = shape.safeParse(input);
+    if (!parsed.success) return { ok: false, errors: {} };
+    const values = parsed.data;
+    const errors: ItemErrors = {};
+
+    const front = values.front?.trim() ?? '';
+    const back = values.back?.trim() ?? '';
+    if (!front) errors.front = 'required';
+    if (!back) errors.back = 'required';
+
+    const title = text(values.title, ITEM_LIMITS.title, true);
+    if (title.error) errors.title = title.error;
+
+    let category: CategoryChoice | null = null;
+    if (!values.category) {
+        errors.category = 'required';
+    } else if (values.category.kind === 'existing') {
+        if (values.category.id.trim() === '') errors.category = 'required';
+        else category = { kind: 'existing', id: values.category.id.trim() };
+    } else {
+        const name = text(values.category.name, ITEM_LIMITS.category, true);
+        if (name.error) errors.category = name.error;
+        else category = { kind: 'new', name: name.value };
+    }
+
+    const size = text(values.size, ITEM_LIMITS.size, true);
+    if (size.error) errors.size = size.error;
+
+    const price = parseEuros(values.price);
+    if (!price.ok) {
+        errors.price = price.reason === 'empty' ? 'required' : price.reason;
+    }
+
+    const materials = text(values.materials, ITEM_LIMITS.materials, false);
+    if (materials.error) errors.materials = materials.error;
+
+    const description = text(values.description, ITEM_LIMITS.description, true);
+    if (description.error) errors.description = description.error;
+
+    if (Object.keys(errors).length > 0 || !category || !price.ok) {
+        return { ok: false, errors };
+    }
+
+    return {
+        ok: true,
+        data: {
+            front,
+            back,
+            title: title.value,
+            category,
+            size: size.value,
+            price: price.cents,
+            materials: materials.value || null,
+            description: description.value,
+        },
+    };
+}

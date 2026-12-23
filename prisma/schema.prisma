@@ -49,15 +49,15 @@ model Product {
 
   thumbnailFront     String
   thumbnailBack      String
-  gallery            String[]
 
   size               String
   materials          String?
   
+  // Съёмка 360° (задача 35): пустая папка и 0 кадров — съёмки нет, на
+  // странице вещи только две фотографии. Новая вещь из панели получает
+  // их до задачи 38.
   sequenceFolder     String        
   sequenceFrameCount Int           @default(174)
-
-  favoriteCount      Int           @default(0)
 
   categoryId         String
   category           Category      @relation(fields: [categoryId], references: [id])

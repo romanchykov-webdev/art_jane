@@ -49,6 +49,7 @@ export default defineConfig({
                 /auth-dialog\.spec\.ts$/,
                 /profile\.spec\.ts$/,
                 /panel\.spec\.ts$/,
+                /panel-form\.spec\.ts$/,
             ],
         },
         // Панель владельца (задача 34) — со своим владельцем `e2e-…` и
@@ -65,6 +66,12 @@ export default defineConfig({
         // спек нажимает «Выйти» и опустошает избранное и корзину (решение
         // владельца 17 декабря). Как `auth` — после `setup`, который иначе
         // снёс бы покупателя спека вместе со всеми `e2e-%`.
+        {
+            name: 'panel-form',
+            testMatch: /panel-form\.spec\.ts$/,
+            use: { ...devices['Desktop Chrome'], ...clientIp(7) },
+            dependencies: ['setup'],
+        },
         {
             name: 'profile',
             testMatch: /(?<!buyer\/)profile\.spec\.ts$/,

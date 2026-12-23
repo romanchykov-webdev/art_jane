@@ -1,17 +1,18 @@
 'use client';
 
-import { ChevronDown, Search, X } from 'lucide-react';
+import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { UnitsCounter } from '@/components/shared/shop/units-counter';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
     Sheet,
     SheetContent,
     SheetTitle,
     SheetTrigger,
 } from '@/components/ui/sheet';
+import { Link } from '@/i18n/navigation';
 import {
     buildPanelView,
     filterCounts,
@@ -103,6 +104,7 @@ export function PanelItemsView({ categories, items, now }: Props) {
                             })}
                         </p>
                     </div>
+                    <AddItemLink variant="default" />
                 </div>
 
                 <div className="mt-6 flex flex-wrap items-center gap-4">
@@ -495,6 +497,7 @@ function CategoryBlock({
                     <p className="max-w-[44ch] text-sm leading-[1.6] text-t-2">
                         {t('emptyText')}
                     </p>
+                    <AddItemLink variant="outline" />
                 </EmptyBox>
             ) : (
                 <div className={GRID}>
@@ -536,6 +539,28 @@ function CategoryBlock({
                 </div>
             )}
         </section>
+    );
+}
+
+/**
+ * «Добавить вещь» (`b40`): основная — в заголовке раздела, обводкой — в
+ * пустой секции. Плавающей кнопки нет. Ссылка, а не кнопка: ведёт на
+ * страницу новой вещи. Шрифт — Inter кнопки: класс `jane` на листе
+ * перебит `.ds-btn`.
+ */
+function AddItemLink({ variant }: { variant: 'default' | 'outline' }) {
+    const t = useTranslations('panel.items');
+    return (
+        <Link
+            href="/panel/items/new"
+            className={cn(
+                buttonVariants({ variant }),
+                variant === 'outline' && 'hover:text-t-1'
+            )}
+        >
+            <Plus className="size-4" strokeWidth={2.2} aria-hidden="true" />
+            {t('add')}
+        </Link>
     );
 }
 
