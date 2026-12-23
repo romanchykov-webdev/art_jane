@@ -1,6 +1,5 @@
+import { expect, test } from './fixtures';
 import {
-    expect,
-    test,
     type APIRequestContext,
     type Locator,
     type Page,
@@ -9,7 +8,7 @@ import { createClient } from '@supabase/supabase-js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { crc32, deflateSync } from 'node:zlib';
 
-import { PHOTOS } from '../prisma/seed-data';
+import { publicPhotoUrl } from '../src/lib/item-photos';
 import { grantAdmin } from '../src/lib/admin-role';
 import { deleteUsersByEmail, withPrisma } from './buyer-db';
 import { BUYER_STATE, newBuyerEmail } from './buyer-user';
@@ -50,6 +49,17 @@ const hasStorage =
     serviceKey !== '' &&
     supabaseUrl !== '' &&
     !supabaseUrl.includes('placeholder');
+/**
+ * Фото тестовых вещей — сидовые снимки, но адрес строится от
+ * `NEXT_PUBLIC_SUPABASE_URL` той же функцией, что у сервера: правка
+ * принимает только фото нашего бакета, а в CI бакет — заглушка
+ * `ci-placeholder`. Картинка с заглушки не загрузится, но правке это не
+ * мешает: проверяется адрес, а не файл.
+ */
+const SEED_PHOTOS = {
+    front: publicPhotoUrl('shop/woman/woman_front.webp', supabaseUrl),
+    back: publicPhotoUrl('shop/woman/woman_back.webp', supabaseUrl),
+};
 const NO_STORAGE =
     'нет хранилища: SUPABASE_SERVICE_ROLE_KEY не задан или Supabase — заглушка CI';
 
@@ -73,6 +83,7 @@ const titles = {
     paying: `E2E ${id} Оплата`,
     ordered: `E2E ${id} В заказе`,
     doomed: `E2E ${id} Удаляемая`,
+    refused: `E2E ${id} Отказ`,
 } as const;
 const ids: Record<keyof typeof titles, string> = {
     created: '',
@@ -82,6 +93,7 @@ const ids: Record<keyof typeof titles, string> = {
     paying: '',
     ordered: '',
     doomed: '',
+    refused: '',
 };
 /** Папки хранилища, которые прогон мог наполнить: убираются в конце. */
 const folders = new Set<string>();
@@ -170,8 +182,8 @@ test.beforeAll(async ({ playwright, baseURL }) => {
             description: 'Вещь для e2e-теста формы.',
             price: 12000,
             size: 'M (Unisex)',
-            thumbnailFront: PHOTOS.woman.front,
-            thumbnailBack: PHOTOS.woman.back,
+            thumbnailFront: SEED_PHOTOS.front,
+            thumbnailBack: SEED_PHOTOS.back,
             sequenceFolder: '',
             categoryId: category.id,
         };
@@ -201,6 +213,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
         });
         await make('ordered', { status: 'SOLD' });
         await make('doomed');
+        await make('refused');
 
         // Идущая оплата у `paying`: заказ ждёт, срок — через 30 минут.
         const paying = `E2E-${id}-1`;
@@ -294,6 +307,27 @@ async function expectInter(locator: Locator) {
     expect(family).not.toMatch(/shantell|rush/i);
 }
 
+/**
+ * Открыть страницу и дождаться её перерисовки после слияния гостевых
+ * данных (`GuestSyncBridge` зовёт `router.refresh()` вошедшему). Тест,
+ * который меняет базу под открытой страницей, иначе ловит эту
+ * перерисовку посреди себя.
+ */
+async function gotoSettled(page: Page, path: string) {
+    const refreshed = page
+        .waitForResponse(
+            response =>
+                response.request().method() === 'GET' &&
+                response.request().headers()['rsc'] === '1' &&
+                new URL(response.url()).pathname === path,
+            { timeout: 10_000 }
+        )
+        .catch(() => null);
+    await page.goto(path);
+    await refreshed;
+    await page.waitForLoadState('networkidle');
+}
+
 function form(page: Page) {
     return page.locator('form[data-item-id]');
 }
@@ -376,8 +410,13 @@ test.describe('владелец', () => {
         await expect(page).toHaveTitle(/Новая вещь · Панель/);
 
         await page.goto('/ru/panel');
-        await page
-            .getByRole('region', { name: categoryName, exact: true })
+        const own = page.getByRole('region', {
+            name: categoryName,
+            exact: true,
+        });
+        // Вещей в категории больше четырёх — «Правка» за «Показать все».
+        await own.getByRole('button', { name: /^Показать все/ }).click();
+        await own
             .getByRole('link', { name: titles.edit, exact: true })
             .first()
             .click();
@@ -387,6 +426,37 @@ test.describe('владелец', () => {
         await expect(
             page.getByRole('heading', { name: titles.edit, level: 1 })
         ).toBeVisible();
+    });
+
+    test('id новой вещи не меняется, когда страница перерисовывается', async ({
+        page,
+    }) => {
+        // После загрузки страницы вошедшему `GuestSyncBridge` сливает
+        // гостевые данные и зовёт `router.refresh()`: сервер заново
+        // рисует страницу — и раньше выдавал форме новый id. Фото уже
+        // лежали в папке прежнего id, публикация получала `BAD_PHOTO`.
+        const refreshed = page.waitForResponse(
+            response =>
+                response.request().method() === 'GET' &&
+                response.request().headers()['rsc'] === '1' &&
+                response.url().includes('/panel/items/new')
+        );
+        await page.goto('/ru/panel/items/new');
+        const before = await form(page).getAttribute('data-item-id');
+        expect(before).toBeTruthy();
+        await refreshed;
+        // Ждём, не сменится ли id, — до 3 секунд после ответа перерисовки.
+        await page
+            .waitForFunction(
+                prev =>
+                    document
+                        .querySelector('form[data-item-id]')
+                        ?.getAttribute('data-item-id') !== prev,
+                before,
+                { timeout: 3000 }
+            )
+            .catch(() => undefined);
+        expect(await form(page).getAttribute('data-item-id')).toBe(before);
     });
 
     test('сценарий 2: пока чего-то не хватает, «Опубликовать» заперта и названо, чего', async ({
@@ -550,6 +620,42 @@ test.describe('владелец', () => {
         await expect(page.getByText(/99,50?\s€/).first()).toBeVisible();
     });
 
+    test('отказ сервера доходит до владельца: строка под кнопкой и тост', async ({
+        page,
+    }) => {
+        await gotoSettled(page, `/ru/panel/items/${ids.refused}`);
+        const save = page.getByRole('button', { name: 'Сохранить' });
+        const refusal = page.getByTestId('form-refusal');
+
+        // Пока форма открыта, фото в базе сменилось на чужое: форма шлёт
+        // прежний адрес, сервер отвечает `BAD_PHOTO`.
+        await withPrisma(prisma =>
+            prisma.product.update({
+                where: { id: ids.refused },
+                data: { thumbnailBack: 'https://example.test/x.webp' },
+            })
+        );
+        await save.click();
+        await expect(refusal).toHaveText(
+            'Фотография не загрузилась — выберите её ещё раз.'
+        );
+        await expect(refusal).toHaveAttribute('role', 'alert');
+
+        // Вещь удалили, пока форма открыта, — `NOT_FOUND`.
+        await withPrisma(prisma =>
+            prisma.product.delete({ where: { id: ids.refused } })
+        );
+        // Правка поля убирает прежний отказ.
+        await page
+            .getByLabel('Название', { exact: true })
+            .fill(`${titles.refused} 2`);
+        await expect(refusal).toHaveCount(0);
+        await save.click();
+        await expect(refusal).toHaveText(
+            'Вещи больше нет — возможно, её удалили.'
+        );
+    });
+
     test('сценарий 5: замена фото спины — новое на витрине, сидовые на месте', async ({
         page,
         request,
@@ -564,9 +670,9 @@ test.describe('владелец', () => {
             prisma.product.findUniqueOrThrow({ where: { id: ids.edit } })
         );
         expect(row.thumbnailBack).toContain(`/shop/${ids.edit}/back-`);
-        expect(row.thumbnailFront).toBe(PHOTOS.woman.front);
+        expect(row.thumbnailFront).toBe(SEED_PHOTOS.front);
         // Общий сидовый снимок не удалён.
-        expect((await request.get(PHOTOS.woman.back)).status()).toBe(200);
+        expect((await request.get(SEED_PHOTOS.back)).status()).toBe(200);
 
         // Ещё одна замена: прошлое своё фото удаляется из папки.
         const first = row.thumbnailBack;

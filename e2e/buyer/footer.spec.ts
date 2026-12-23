@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../fixtures';
 
 /**
  * Футер под входом — задача 28, сценарий 4: в профиле он есть, на

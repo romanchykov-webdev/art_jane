@@ -1,6 +1,5 @@
+import { expect, test } from './fixtures';
 import {
-    expect,
-    test,
     type APIRequestContext,
     type Locator,
     type Page,

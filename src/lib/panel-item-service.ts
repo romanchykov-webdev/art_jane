@@ -264,6 +264,34 @@ function isActiveCheckout(
 
 const SOLD_BY_ORDER = new Set(['PAID', 'SHIPPED']);
 
+/** Заказы вещи — то, что «Продана» сверяет до и под блокировкой. */
+type ItemOrder = {
+    id: string;
+    status: string;
+    expiresAt: Date | null;
+    stripeSessionId: string | null;
+};
+
+async function itemOrders(db: PrismaClient | Tx, id: string) {
+    const rows = await db.orderItem.findMany({
+        where: { productId: id },
+        select: {
+            order: {
+                select: {
+                    id: true,
+                    status: true,
+                    expiresAt: true,
+                    stripeSessionId: true,
+                },
+            },
+        },
+    });
+    return rows.map(row => row.order as ItemOrder);
+}
+
+/** Сколько раз «Продана» догоняет новых покупателей, прежде чем отказать. */
+const SOLD_ATTEMPTS = 3;
+
 /**
  * «Продажа вне сайта» — «Продана» (сценарий 6).
  *
@@ -273,6 +301,14 @@ const SOLD_BY_ORDER = new Set(['PAID', 'SHIPPED']);
  * заплатить — отметка не ставится: вещь продана через заказ, его
  * проведёт вебхук. Заказ заведён, а сессии ещё нет (покупатель нажал
  * «Оплатить» секунду назад) — отказ «подождите»: закрыть пока нечего.
+ *
+ * **Гонка.** Пока закрываются сессии, вебхук `checkout.session.expired`
+ * возвращает вещь в продажу, и новый покупатель успевает начать
+ * оформление. Поэтому запись `SOLD` — под блокировкой строки вещи
+ * (`FOR UPDATE`, как в оформлении: пока она держится, новый заказ не
+ * заведётся), и заказы вещи читаются заново. Новый живой заказ — его
+ * сессия закрывается и всё повторяется (до `SOLD_ATTEMPTS` раз, потом
+ * отказ «подождите»); новый оплаченный — отказ.
  *
  * Снять отметку можно, только если вещь продана не через заказ.
  */
@@ -285,28 +321,14 @@ export async function setItemSold(
 ): Promise<ItemResult<SoldCode>> {
     const product = await db.product.findUnique({
         where: { id },
-        select: {
-            slug: true,
-            status: true,
-            orderItems: {
-                select: {
-                    order: {
-                        select: {
-                            id: true,
-                            status: true,
-                            expiresAt: true,
-                            stripeSessionId: true,
-                        },
-                    },
-                },
-            },
-        },
+        select: { slug: true, status: true },
     });
     if (!product) return { ok: false, code: 'NOT_FOUND' };
-    const orders = product.orderItems.map(row => row.order);
+    const { slug } = product;
+    let orders = await itemOrders(db, id);
 
     if (!sold) {
-        if (product.status !== 'SOLD') return { ok: true, slug: product.slug };
+        if (product.status !== 'SOLD') return { ok: true, slug };
         if (orders.some(order => SOLD_BY_ORDER.has(order.status))) {
             return { ok: false, code: 'SOLD_BY_ORDER' };
         }
@@ -314,34 +336,70 @@ export async function setItemSold(
             where: { id, status: 'SOLD' },
             data: { status: 'AVAILABLE', reservedUntil: null },
         });
-        return { ok: true, slug: product.slug };
+        return { ok: true, slug };
     }
 
-    const active = orders.filter(order => isActiveCheckout(order, now));
-    if (active.some(order => !order.stripeSessionId)) {
-        return { ok: false, code: 'CHECKOUT_STARTING' };
-    }
-    for (const order of active) {
-        const outcome = await checkout.expire(order.stripeSessionId!);
+    // Оплаченные заказы, что уже были: новый среди них — продажа заказом.
+    const paidBefore = new Set(
+        orders.filter(o => SOLD_BY_ORDER.has(o.status)).map(o => o.id)
+    );
+    const paidSince = (list: ItemOrder[]) =>
+        list.some(o => SOLD_BY_ORDER.has(o.status) && !paidBefore.has(o.id));
+    const closed = new Set<string>();
+
+    for (let attempt = 0; attempt < SOLD_ATTEMPTS; attempt++) {
+        if (attempt > 0) orders = await itemOrders(db, id);
+        if (paidSince(orders)) return { ok: false, code: 'PAID_MEANWHILE' };
+
+        const active = orders.filter(
+            order => isActiveCheckout(order, now) && !closed.has(order.id)
+        );
+        if (active.some(order => !order.stripeSessionId)) {
+            return { ok: false, code: 'CHECKOUT_STARTING' };
+        }
+        for (const order of active) {
+            const outcome = await checkout.expire(order.stripeSessionId!);
+            if (outcome === 'paid') {
+                return { ok: false, code: 'PAID_MEANWHILE' };
+            }
+            closed.add(order.id);
+        }
+
+        const outcome = await db.$transaction(async tx => {
+            const locked = await tx.$queryRaw<{ id: string }[]>`
+                SELECT id FROM "Product" WHERE id = ${id} FOR UPDATE
+            `;
+            if (locked.length === 0) return 'gone' as const;
+
+            const fresh = await itemOrders(tx, id);
+            if (paidSince(fresh)) return 'paid' as const;
+            if (
+                fresh.some(
+                    order =>
+                        isActiveCheckout(order, now) && !closed.has(order.id)
+                )
+            ) {
+                return 'again' as const;
+            }
+
+            if (closed.size > 0) {
+                await tx.order.updateMany({
+                    where: { id: { in: [...closed] }, status: 'PENDING' },
+                    data: { status: 'CANCELLED' },
+                });
+            }
+            await tx.product.update({
+                where: { id },
+                data: { status: 'SOLD', reservedUntil: null },
+            });
+            return 'done' as const;
+        });
+
+        if (outcome === 'done') return { ok: true, slug };
+        if (outcome === 'gone') return { ok: false, code: 'NOT_FOUND' };
         if (outcome === 'paid') return { ok: false, code: 'PAID_MEANWHILE' };
     }
-
-    await db.$transaction(async tx => {
-        if (active.length > 0) {
-            await tx.order.updateMany({
-                where: {
-                    id: { in: active.map(order => order.id) },
-                    status: 'PENDING',
-                },
-                data: { status: 'CANCELLED' },
-            });
-        }
-        await tx.product.update({
-            where: { id },
-            data: { status: 'SOLD', reservedUntil: null },
-        });
-    });
-    return { ok: true, slug: product.slug };
+    return { ok: false, code: 'CHECKOUT_STARTING' };
 }
 
 /**

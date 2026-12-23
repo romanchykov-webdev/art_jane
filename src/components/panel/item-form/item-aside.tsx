@@ -213,7 +213,9 @@ function SoldCard({ itemId, info }: { itemId: string; info: AsideState }) {
                         ? t('checkoutStarting')
                         : result.code === 'NOT_FOUND'
                           ? t('notFound')
-                          : t('failed')
+                          : result.code === 'FORBIDDEN'
+                            ? t('forbidden')
+                            : t('failed')
             );
             router.refresh();
         });
@@ -302,7 +304,13 @@ function DangerZone({
             }
             setOpen(false);
             toast.error(
-                result.code === 'IN_ORDER' ? t('inOrder') : t('failed')
+                result.code === 'IN_ORDER'
+                    ? t('inOrder')
+                    : result.code === 'NOT_FOUND'
+                      ? t('notFound')
+                      : result.code === 'FORBIDDEN'
+                        ? t('forbidden')
+                        : t('failed')
             );
             router.refresh();
         });

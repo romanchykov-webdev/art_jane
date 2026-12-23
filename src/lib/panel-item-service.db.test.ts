@@ -575,6 +575,137 @@ describe('сценарий 6: «Продана»', () => {
     });
 });
 
+describe('сценарий 6: гонка «Продана» с вебхуком и новым покупателем', () => {
+    /**
+     * Между закрытием сессий и записью `SOLD` вебхук
+     * `checkout.session.expired` возвращает вещь в продажу, и новый
+     * покупатель успевает начать оформление. Заглушка Stripe делает это
+     * на первом `expire`: отпускает вещь и заводит новый заказ.
+     */
+    function racingCheckout(id: string, next: (n: number) => Promise<unknown>) {
+        const expired: string[] = [];
+        let calls = 0;
+        const checkout: CheckoutSessions = {
+            expire: async sessionId => {
+                expired.push(sessionId);
+                calls += 1;
+                await prisma.order.updateMany({
+                    where: { stripeSessionId: sessionId, status: 'PENDING' },
+                    data: { status: 'CANCELLED' },
+                });
+                await prisma.product.update({
+                    where: { id },
+                    data: { status: 'AVAILABLE', reservedUntil: null },
+                });
+                await next(calls);
+                return 'expired';
+            },
+        };
+        return { checkout, expired };
+    }
+
+    async function reserve(id: string) {
+        await prisma.product.update({
+            where: { id },
+            data: {
+                status: 'RESERVED',
+                reservedUntil: new Date(Date.now() + 30 * 60_000),
+            },
+        });
+    }
+
+    it('новый покупатель с открытой оплатой — его сессия тоже закрыта, вещь SOLD', async () => {
+        const id = await seedItem({
+            status: 'RESERVED',
+            reservedUntil: new Date(Date.now() + 30 * 60_000),
+        });
+        const first = await seedOrder(id, { minutes: 30 });
+        let second: { id: string; stripeSessionId: string | null } | null =
+            null;
+        const { checkout, expired } = racingCheckout(id, async n => {
+            if (n !== 1) return;
+            await reserve(id);
+            second = await seedOrder(id, { minutes: 30 });
+        });
+
+        const result = await setItemSold(
+            prisma,
+            checkout,
+            id,
+            true,
+            new Date()
+        );
+
+        expect(result.ok).toBe(true);
+        expect(expired).toEqual([
+            first.stripeSessionId,
+            second!.stripeSessionId,
+        ]);
+        const after = await prisma.order.findUniqueOrThrow({
+            where: { id: second!.id },
+        });
+        expect(after.status).toBe('CANCELLED');
+        const row = await prisma.product.findUniqueOrThrow({ where: { id } });
+        expect(row).toMatchObject({ status: 'SOLD', reservedUntil: null });
+    });
+
+    it('новый покупатель ещё без сессии — отказ «оформление только началось», SOLD не пишется', async () => {
+        const id = await seedItem({
+            status: 'RESERVED',
+            reservedUntil: new Date(Date.now() + 30 * 60_000),
+        });
+        await seedOrder(id, { minutes: 30 });
+        let fresh: { id: string } | null = null;
+        const { checkout } = racingCheckout(id, async n => {
+            if (n !== 1) return;
+            await reserve(id);
+            fresh = await seedOrder(id, { minutes: 30, session: null });
+        });
+
+        const result = await setItemSold(
+            prisma,
+            checkout,
+            id,
+            true,
+            new Date()
+        );
+
+        expect(result).toEqual({ ok: false, code: 'CHECKOUT_STARTING' });
+        const row = await prisma.product.findUniqueOrThrow({ where: { id } });
+        expect(row.status).toBe('RESERVED');
+        const after = await prisma.order.findUniqueOrThrow({
+            where: { id: fresh!.id },
+        });
+        expect(after.status).toBe('PENDING');
+    });
+
+    it('новый покупатель успел заплатить — отказ, вещь продана его заказом', async () => {
+        const id = await seedItem({
+            status: 'RESERVED',
+            reservedUntil: new Date(Date.now() + 30 * 60_000),
+        });
+        await seedOrder(id, { minutes: 30 });
+        const { checkout } = racingCheckout(id, async n => {
+            if (n !== 1) return;
+            await seedOrder(id, { status: 'PAID' });
+            await prisma.product.update({
+                where: { id },
+                data: { status: 'SOLD', reservedUntil: null },
+            });
+        });
+
+        const result = await setItemSold(
+            prisma,
+            checkout,
+            id,
+            true,
+            new Date()
+        );
+
+        expect(result).toEqual({ ok: false, code: 'PAID_MEANWHILE' });
+    });
+});
+
 describe('сценарий 7: удаление', () => {
     it('вещь без заказов исчезает вместе с корзинами, избранным и папкой', async () => {
         const id = await seedItem();

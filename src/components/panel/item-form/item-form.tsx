@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { useRouter } from '@/i18n/navigation';
 import { compressPhoto, isPhotoFile } from '@/lib/compress-photo';
+import { refusalKey } from '@/lib/item-refusal';
 import { parseEuros } from '@/lib/euro-price';
 import { PHOTO_BUCKET, type PhotoSide } from '@/lib/item-photos';
 import {
@@ -55,7 +56,12 @@ const NEW_KEY = 'new:';
  * ссылка от экшена, загрузка из браузера мимо сервера. В форме остаётся
  * путь файла; на витрину он попадёт с «Опубликовать» / «Сохранить».
  */
-export function ItemForm({ mode, itemId, initial, options }: Props) {
+export function ItemForm({ mode, itemId: issuedId, initial, options }: Props) {
+    // id — на всю жизнь формы. Страница новой вещи заводит его на сервере,
+    // а перерисовка страницы (`router.refresh()` после слияния гостевых
+    // данных, `GuestSyncBridge`) приносит новый: фото уже лежат в папке
+    // первого, и публикация с новым получала `BAD_PHOTO`.
+    const [itemId] = useState(issuedId);
     const t = useTranslations('panel.form');
     const router = useRouter();
     const ids = useId();
@@ -72,6 +78,8 @@ export function ItemForm({ mode, itemId, initial, options }: Props) {
     const [freshCategories, setFreshCategories] = useState<string[]>([]);
     const [freshSizes, setFreshSizes] = useState<string[]>([]);
     const [pending, startTransition] = useTransition();
+    /** Отказ последнего действия — строкой в подвале, не только тостом. */
+    const [notice, setNotice] = useState<string | null>(null);
     const blobs = useRef<string[]>([]);
 
     // Превью `blob:` живут, пока открыта форма.
@@ -86,6 +94,7 @@ export function ItemForm({ mode, itemId, initial, options }: Props) {
     ) => {
         setValues(prev => ({ ...prev, [key]: value }));
         setErrors(prev => ({ ...prev, [key]: undefined }));
+        setNotice(null);
     };
 
     const missing = missingFields(values);
@@ -94,6 +103,7 @@ export function ItemForm({ mode, itemId, initial, options }: Props) {
     const upload = async (side: PhotoSide, file: File) => {
         if (!isPhotoFile(file)) {
             toast.error(t('photo.notImage'));
+            setNotice(t('photo.notImage'));
             return;
         }
         setUploading(prev => ({ ...prev, [side]: true }));
@@ -114,6 +124,7 @@ export function ItemForm({ mode, itemId, initial, options }: Props) {
         } catch (error) {
             console.error('[PANEL_PHOTO]', error);
             toast.error(t('photo.failed'));
+            setNotice(t('photo.failed'));
         } finally {
             setUploading(prev => ({ ...prev, [side]: false }));
         }
@@ -190,6 +201,7 @@ export function ItemForm({ mode, itemId, initial, options }: Props) {
 
     const submit = () => {
         if (missing.length > 0 || busy) return;
+        setNotice(null);
         startTransition(async () => {
             const result =
                 mode === 'new'
@@ -211,12 +223,17 @@ export function ItemForm({ mode, itemId, initial, options }: Props) {
                 return;
             }
 
+            // Каждый отказ — тостом и строкой под кнопкой; у неверных
+            // полей — ещё и подсказкой у поля.
+            const message = t(
+                refusalKey(result.code) as Parameters<Translate>[0]
+            );
+            toast.error(message);
+            setNotice(message);
             if (result.code === 'INVALID' && 'errors' in result) {
                 setErrors(result.errors ?? {});
                 focusFirstError(ids, result.errors ?? {});
-                return;
             }
-            toast.error(submitError(result.code, t));
         });
     };
 
@@ -440,6 +457,15 @@ export function ItemForm({ mode, itemId, initial, options }: Props) {
                               ? t('publish')
                               : t('save')}
                     </Button>
+                    {notice && (
+                        <p
+                            role="alert"
+                            data-testid="form-refusal"
+                            className="w-full text-[13px] leading-[1.5] font-medium text-danger"
+                        >
+                            {notice}
+                        </p>
+                    )}
                     <Readiness missing={missing} mode={mode} />
                 </div>
             </fieldset>
@@ -596,18 +622,3 @@ function focusFirstError(prefix: string, errors: ItemErrors) {
 }
 
 type Translate = ReturnType<typeof useTranslations<'panel.form'>>;
-
-function submitError(code: string, t: Translate): string {
-    switch (code) {
-        case 'NOT_FOUND':
-            return t('toast.notFound');
-        case 'EXISTS':
-            return t('toast.exists');
-        case 'BAD_PHOTO':
-            return t('toast.badPhoto');
-        case 'NO_CATEGORY':
-            return t('toast.noCategory');
-        default:
-            return t('toast.failed');
-    }
-}
