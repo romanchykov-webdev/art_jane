@@ -7,6 +7,7 @@ import { ProductInfo } from '@/components/shared/product-page/product-info';
 import { ProductRecommendations } from '@/components/shared/product-page/product-recommendations';
 import { prisma } from '@/lib/prisma';
 import { getSimilarProducts } from '@/lib/similar-products';
+import { hasThreeSixty } from '@/lib/three-sixty';
 import { StorageFolder } from '@/lib/supabase-paths';
 
 interface ProductPageProps {
@@ -80,7 +81,10 @@ export default async function ProductPage({ params }: ProductPageProps) {
                     images={productImages}
                     title={product.title}
                     status={product.status}
-                    hasThreeSixty={true} // Можно включить жестко для теста
+                    hasThreeSixty={hasThreeSixty(
+                        product.sequenceFolder,
+                        product.sequenceFrameCount
+                    )}
                     sequenceFolder={product.sequenceFolder as StorageFolder}
                     sequenceFrameCount={product.sequenceFrameCount}
                 />

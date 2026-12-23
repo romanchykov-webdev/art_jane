@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { addedLabel } from './panel-date';
+import { addedLabel, stateDateLabel } from './panel-date';
 
 /**
  * Дата добавления в подвале карточки панели (задача 34, решения
@@ -52,5 +52,19 @@ describe('addedLabel', () => {
                 'ru'
             )
         ).toBe('30 дек 2026');
+    });
+});
+
+describe('stateDateLabel', () => {
+    it('всегда с годом и без точки: «8 окт 2026»', () => {
+        expect(stateDateLabel(new Date('2026-10-08T17:10:00Z'), 'ru')).toBe(
+            '8 окт 2026'
+        );
+    });
+
+    it('со временем — по Риму, 24 часа', () => {
+        expect(
+            stateDateLabel(new Date('2026-10-08T17:10:00Z'), 'ru', true)
+        ).toBe('8 окт 2026, 19:10');
     });
 });

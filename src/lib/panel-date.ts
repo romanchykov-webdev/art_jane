@@ -16,8 +16,30 @@ export function addedLabel(date: Date, now: Date, locale: string): string {
             year: 'numeric',
             timeZone: ORDER_TIME_ZONE,
         }).format(d);
-    const withYear = year(date) !== year(now);
+    return shortDate(date, locale, year(date) !== year(now));
+}
 
+/**
+ * Дата в карточке «Состояние» формы вещи (`b41`): всегда с годом —
+ * «8 окт 2026»; с `withTime` — «8 окт 2026, 19:10». Пояс — Рим.
+ */
+export function stateDateLabel(
+    date: Date,
+    locale: string,
+    withTime = false
+): string {
+    const day = shortDate(date, locale, true);
+    if (!withTime) return day;
+    const time = new Intl.DateTimeFormat(locale, {
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+        timeZone: ORDER_TIME_ZONE,
+    }).format(date);
+    return `${day}, ${time}`;
+}
+
+function shortDate(date: Date, locale: string, withYear: boolean): string {
     const parts = new Intl.DateTimeFormat(locale, {
         day: 'numeric',
         month: 'short',

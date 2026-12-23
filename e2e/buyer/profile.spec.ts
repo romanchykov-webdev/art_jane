@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../fixtures';
 
 import { BUYER_NAME } from '../buyer-user';
 import { SHOT_WIDTHS, setWidth, shot } from './shots';

@@ -12,7 +12,7 @@ import { loadPanelItems } from './panel-query';
 /**
  * Данные «Вещей» панели (задача 34, сценарий 5) — на настоящей базе:
  * подвал карточки считает избранное и корзины живьём, по строкам
- * `Favorite` и `CartItem`, а не по `favoriteCount`.
+ * `Favorite` и `CartItem`. Счётчика `favoriteCount` больше нет (задача 35).
  *
  * Вещи — свои: категория `e2e-<случайное>` с двумя вещами и пустая
  * категория рядом. Избранное и корзина — от гостей со случайными
@@ -41,7 +41,6 @@ beforeAll(async () => {
         size: 'L (Oversize)',
         thumbnailFront: 'https://example.test/front.webp',
         thumbnailBack: 'https://example.test/back.webp',
-        gallery: [],
         categoryId: category.id,
     };
     const likedItem = await prisma.product.create({
@@ -50,8 +49,6 @@ beforeAll(async () => {
             title: `E2E ${id} С лайками`,
             slug: liked,
             sequenceFolder: 'sequence',
-            // Сломанный счётчик нарочно врёт: панель на него не смотрит.
-            favoriteCount: 99,
         },
     });
     await prisma.product.create({

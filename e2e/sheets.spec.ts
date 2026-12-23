@@ -1,10 +1,5 @@
-import {
-    expect,
-    test,
-    type BrowserContext,
-    type Locator,
-    type Page,
-} from '@playwright/test';
+import { expect, test } from './fixtures';
+import { type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 import { PHOTOS } from '../prisma/seed-data';
 import { withPrisma } from './buyer-db';
@@ -73,7 +68,6 @@ async function addAvailable(categorySlug: string, names: string[]) {
                     size: 'L (Oversize)',
                     thumbnailFront: PHOTOS.woman.front,
                     thumbnailBack: PHOTOS.woman.back,
-                    gallery: [PHOTOS.woman.front, PHOTOS.woman.back],
                     sequenceFolder: 'sequence',
                     categoryId: category.id,
                     status: 'AVAILABLE',

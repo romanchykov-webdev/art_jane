@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Смок-набор: проверяет, что приложение вообще поднимается и отдаёт ключевые

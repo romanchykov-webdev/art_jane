@@ -7,6 +7,7 @@ import {
     CardPhoto,
     type Side,
 } from '@/components/shared/shop/product-card/card-photo';
+import { Link } from '@/i18n/navigation';
 import { addedLabel } from '@/lib/panel-date';
 import type { PanelItem, PanelItemState } from '@/lib/panel-items';
 import { cn } from '@/lib/utils';
@@ -29,7 +30,9 @@ interface Props {
  * Вместо корзины и сердца — четыре ниши: избранное, корзины, съёмка 360°,
  * дата добавления. Ноль — тоже ответ: ниша на месте, гаснет число.
  *
- * Пока карточка никуда не ведёт: правка вещи — задача 35.
+ * Фото и название ведут на правку вещи (задача 35); при наведении
+ * карточка приподнимается на 2 px с тенью, как на `b40`. Стрелки — соседи
+ * ссылки, а не её дети: листают сторону, а не открывают форму.
  */
 export function PanelCard({
     item,
@@ -54,11 +57,12 @@ export function PanelCard({
 
     // «22 дек» по Риму; год — у вещей не этого года (`panel-date.ts`).
     const added = addedLabel(item.createdAt, now, locale);
+    const editHref = `/panel/items/${item.id}`;
 
     return (
-        <article className="flex h-full w-full flex-col overflow-hidden rounded-2xl shadow-[var(--g-shade)]">
+        <article className="flex h-full w-full flex-col overflow-hidden rounded-2xl shadow-[var(--g-shade)] transition-[translate,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-[0_14px_38px_-12px_rgba(69,42,8,0.3)] motion-reduce:transition-none motion-reduce:hover:translate-y-0">
             <CardPhoto
-                href={null}
+                href={editHref}
                 title={item.title}
                 front={item.thumbnailFront}
                 back={item.thumbnailBack}
@@ -77,7 +81,15 @@ export function PanelCard({
                             {categoryName}
                         </span>
                         <h3 className="font-jane text-[15px] leading-[1.3] tracking-[0.02em] text-t-1">
-                            <Highlighted text={item.title} range={highlight} />
+                            <Link
+                                href={editHref}
+                                className="rounded-xs outline-none hover:text-acc-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
+                            >
+                                <Highlighted
+                                    text={item.title}
+                                    range={highlight}
+                                />
+                            </Link>
                         </h3>
                         <p className="mt-1.5 text-xs text-t-3">
                             {t('size', { size: item.size })}

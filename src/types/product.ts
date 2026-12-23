@@ -12,7 +12,6 @@ export interface ProductCardData {
     thumbnailFront: string;
     thumbnailBack: string;
     size: string;
-    favoriteCount: number;
     category?: {
         name: string;
     } | null;

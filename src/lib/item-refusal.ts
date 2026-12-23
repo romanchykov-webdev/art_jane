@@ -1,0 +1,26 @@
+import type { PublishResult, SaveResult } from '@/actions/panel-items';
+
+/** Коды отказа «Опубликовать» и «Сохранить». */
+export type FormRefusal = Extract<
+    PublishResult | SaveResult,
+    { ok: false }
+>['code'];
+
+/**
+ * Текст отказа экшена формы вещи — ключ в `panel.form` словаря (доводка
+ * задачи 35, п. 2: каждый отказ доходит до владельца). `Record` по всем
+ * кодам: новый код в экшене без текста здесь не соберётся.
+ */
+const KEYS: Record<FormRefusal, string> = {
+    FORBIDDEN: 'refusal.forbidden',
+    INVALID: 'refusal.invalid',
+    INTERNAL: 'refusal.internal',
+    EXISTS: 'refusal.exists',
+    BAD_PHOTO: 'refusal.badPhoto',
+    NO_CATEGORY: 'refusal.noCategory',
+    NOT_FOUND: 'refusal.notFound',
+};
+
+export function refusalKey(code: FormRefusal): string {
+    return KEYS[code] ?? KEYS.INTERNAL;
+}

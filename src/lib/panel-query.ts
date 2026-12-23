@@ -6,7 +6,7 @@ import type { PanelCategory, PanelItem } from './panel-items';
  * Все вещи и категории для «Вещей» панели — одним заходом (задача 34):
  * вещей десятки, фильтр, поиск и «Показать все» работают по уже
  * загруженному. Подвал карточки — живой счёт строк `Favorite` и
- * `CartItem` через `_count`, сломанный `favoriteCount` не читается.
+ * `CartItem` через `_count`.
  * Категории — по алфавиту, как на главной; пустые тоже.
  */
 export async function loadPanelItems(

@@ -95,7 +95,6 @@ async function seed(tx: Prisma.TransactionClient): Promise<void> {
                     status: ProductStatus.AVAILABLE,
                     thumbnailFront: PHOTOS[photos].front,
                     thumbnailBack: PHOTOS[photos].back,
-                    gallery: [PHOTOS[photos].front, PHOTOS[photos].back],
                     sequenceFolder: 'sequence',
                     sequenceFrameCount: 174,
                     categoryId,

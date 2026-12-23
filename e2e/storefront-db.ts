@@ -77,7 +77,6 @@ export function createStorefront(): Promise<Storefront> {
             size: 'M (Unisex)',
             thumbnailFront: PHOTOS.woman.front,
             thumbnailBack: PHOTOS.woman.back,
-            gallery: [PHOTOS.woman.front, PHOTOS.woman.back],
             sequenceFolder: 'sequence',
             categoryId: category.id,
         };

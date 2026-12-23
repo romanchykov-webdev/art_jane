@@ -1,9 +1,9 @@
+import { expect, test } from './fixtures';
 import {
-    expect,
-    test,
     type APIRequestContext,
     type Locator,
     type Page,
+    type Response,
 } from '@playwright/test';
 import { randomBytes, randomUUID } from 'node:crypto';
 
@@ -115,7 +115,6 @@ test.beforeAll(async ({ playwright, baseURL }) => {
             description: 'Вещь для e2e-теста профиля.',
             thumbnailFront: PHOTOS.woman.front,
             thumbnailBack: PHOTOS.woman.back,
-            gallery: [PHOTOS.woman.front, PHOTOS.woman.back],
             sequenceFolder: 'sequence',
             categoryId: category.id,
         };
@@ -252,6 +251,14 @@ test('сценарий 2: без снимка — значок человека,
     await expect(avatar.getByRole('img', { name: buyer.name })).toBeVisible();
 });
 
+/** Ответ серверного экшена (POST с заголовком `next-action`). */
+function isServerAction(response: Response) {
+    return (
+        response.request().method() === 'POST' &&
+        response.request().headers()['next-action'] !== undefined
+    );
+}
+
 test('сценарий 3: счётчики вкладок и итог меняются сразу', async ({ page }) => {
     await setShop({
         favorites: ['first', 'sold', 'held'],
@@ -271,9 +278,13 @@ test('сценарий 3: счётчики вкладок и итог меняю
         row(favorites, 'first').getByRole('button', { name: /^В корзин/ })
     ).toBeVisible();
 
+    // Удаление — экшен в фоне: перед перезагрузкой ниже ждём его ответа,
+    // иначе переход обрывает запрос и база ещё помнит вещь.
+    const favoriteSaved = page.waitForResponse(isServerAction);
     await row(favorites, 'sold')
         .getByRole('button', { name: 'Убрать из избранного' })
         .click();
+    await favoriteSaved;
     await expect(tabCount(page, 'Избранное')).toHaveText('2');
     await expect(row(favorites, 'sold')).toHaveCount(0);
     await expect(
@@ -284,9 +295,11 @@ test('сценарий 3: счётчики вкладок и итог меняю
     const cart = page.getByRole('tabpanel');
     await expect(cart.getByTestId('cart-total')).toHaveText('275 €');
 
+    const cartSaved = page.waitForResponse(isServerAction);
     await row(cart, 'second')
         .getByRole('button', { name: 'Убрать из корзины' })
         .click();
+    await cartSaved;
     await expect(tabCount(page, 'Корзина')).toHaveText('1');
     await expect(cart.getByTestId('cart-total')).toHaveText('150 €');
     await expect(

@@ -1,0 +1,624 @@
+'use client';
+
+import { Check, Loader2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
+import { toast } from 'sonner';
+
+import {
+    publishItemAction,
+    requestPhotoUpload,
+    saveItemAction,
+} from '@/actions/panel-items';
+import { Button } from '@/components/ui/button';
+import { useRouter } from '@/i18n/navigation';
+import { compressPhoto, isPhotoFile } from '@/lib/compress-photo';
+import { refusalKey } from '@/lib/item-refusal';
+import { parseEuros } from '@/lib/euro-price';
+import { PHOTO_BUCKET, type PhotoSide } from '@/lib/item-photos';
+import {
+    ITEM_LIMITS,
+    missingFields,
+    READINESS,
+    type ItemErrorCode,
+    type ItemErrors,
+    type ItemField,
+    type ItemFormValues,
+    type ReadinessKey,
+} from '@/lib/panel-item-form';
+import { supabase } from '@/lib/supabase';
+import { cn } from '@/lib/utils';
+
+import { ChoiceList, type ChoiceOption } from './choice-list';
+import { PhotoSlot } from './photo-slot';
+
+export interface FormOptions {
+    categories: { id: string; name: string; count: number }[];
+    sizes: { size: string; count: number }[];
+}
+
+interface Props {
+    mode: 'new' | 'edit';
+    itemId: string;
+    initial: ItemFormValues;
+    options: FormOptions;
+}
+
+const NEW_KEY = 'new:';
+
+/**
+ * Форма вещи (задача 35, лист `b41`): три раздела — фотографии, основное,
+ * описание, — в подвале кнопка и список готовности (решение владельца
+ * 23 декабря: как на листе, а не справа). Кнопка заперта, пока в списке
+ * есть пустое; экшен всё равно проверяет заново.
+ *
+ * Фото уходят в хранилище сразу при выборе: сжатие в браузере, одноразовая
+ * ссылка от экшена, загрузка из браузера мимо сервера. В форме остаётся
+ * путь файла; на витрину он попадёт с «Опубликовать» / «Сохранить».
+ */
+export function ItemForm({ mode, itemId: issuedId, initial, options }: Props) {
+    // id — на всю жизнь формы. Страница новой вещи заводит его на сервере,
+    // а перерисовка страницы (`router.refresh()` после слияния гостевых
+    // данных, `GuestSyncBridge`) приносит новый: фото уже лежат в папке
+    // первого, и публикация с новым получала `BAD_PHOTO`.
+    const [itemId] = useState(issuedId);
+    const t = useTranslations('panel.form');
+    const router = useRouter();
+    const ids = useId();
+    const [values, setValues] = useState<ItemFormValues>(initial);
+    const [errors, setErrors] = useState<ItemErrors>({});
+    const [previews, setPreviews] = useState<Record<PhotoSide, string | null>>({
+        front: initial.front,
+        back: initial.back,
+    });
+    const [uploading, setUploading] = useState<Record<PhotoSide, boolean>>({
+        front: false,
+        back: false,
+    });
+    const [freshCategories, setFreshCategories] = useState<string[]>([]);
+    const [freshSizes, setFreshSizes] = useState<string[]>([]);
+    const [pending, startTransition] = useTransition();
+    /** Отказ последнего действия — строкой в подвале, не только тостом. */
+    const [notice, setNotice] = useState<string | null>(null);
+    const blobs = useRef<string[]>([]);
+
+    // Превью `blob:` живут, пока открыта форма.
+    useEffect(() => {
+        const list = blobs.current;
+        return () => list.forEach(url => URL.revokeObjectURL(url));
+    }, []);
+
+    const set = <K extends keyof ItemFormValues>(
+        key: K,
+        value: ItemFormValues[K]
+    ) => {
+        setValues(prev => ({ ...prev, [key]: value }));
+        setErrors(prev => ({ ...prev, [key]: undefined }));
+        setNotice(null);
+    };
+
+    const missing = missingFields(values);
+    const busy = pending || uploading.front || uploading.back;
+
+    const upload = async (side: PhotoSide, file: File) => {
+        if (!isPhotoFile(file)) {
+            toast.error(t('photo.notImage'));
+            setNotice(t('photo.notImage'));
+            return;
+        }
+        setUploading(prev => ({ ...prev, [side]: true }));
+        try {
+            const blob = await compressPhoto(file);
+            const ticket = await requestPhotoUpload(itemId, side);
+            if (!ticket.ok) throw new Error(ticket.code);
+            const { error } = await supabase.storage
+                .from(PHOTO_BUCKET)
+                .uploadToSignedUrl(ticket.path, ticket.token, blob, {
+                    contentType: 'image/webp',
+                });
+            if (error) throw error;
+            const url = URL.createObjectURL(blob);
+            blobs.current.push(url);
+            setPreviews(prev => ({ ...prev, [side]: url }));
+            set(side, ticket.path);
+        } catch (error) {
+            console.error('[PANEL_PHOTO]', error);
+            toast.error(t('photo.failed'));
+            setNotice(t('photo.failed'));
+        } finally {
+            setUploading(prev => ({ ...prev, [side]: false }));
+        }
+    };
+
+    const categoryOptions: ChoiceOption[] = [
+        ...options.categories.map(c => ({
+            key: c.id,
+            label: c.name,
+            count: c.count,
+        })),
+        ...freshCategories.map(name => ({
+            key: NEW_KEY + name,
+            label: name,
+            count: 0,
+            fresh: true,
+        })),
+    ];
+    const categoryKey =
+        values.category === null
+            ? null
+            : values.category.kind === 'existing'
+              ? values.category.id
+              : NEW_KEY + values.category.name;
+
+    const addCategory = (name: string) => {
+        const known = options.categories.find(
+            c => c.name.toLocaleLowerCase('ru') === name.toLocaleLowerCase('ru')
+        );
+        if (known) {
+            set('category', { kind: 'existing', id: known.id });
+            return;
+        }
+        const fresh =
+            freshCategories.find(
+                n => n.toLocaleLowerCase('ru') === name.toLocaleLowerCase('ru')
+            ) ?? name;
+        if (fresh === name) setFreshCategories(prev => [...prev, name]);
+        set('category', { kind: 'new', name: fresh });
+    };
+
+    const sizeOptions: ChoiceOption[] = [
+        ...options.sizes.map(s => ({
+            key: s.size,
+            label: s.size,
+            count: s.count,
+        })),
+        ...freshSizes.map(size => ({
+            key: size,
+            label: size,
+            count: 0,
+            fresh: true,
+        })),
+    ];
+
+    const addSize = (name: string) => {
+        const known = sizeOptions.find(
+            s => s.key.toLocaleLowerCase('ru') === name.toLocaleLowerCase('ru')
+        );
+        if (known) {
+            set('size', known.key);
+            return;
+        }
+        setFreshSizes(prev => [...prev, name]);
+        set('size', name);
+    };
+
+    const price = parseEuros(values.price);
+    const priceError: ItemErrorCode | undefined =
+        errors.price ??
+        (values.price.trim() !== '' && !price.ok && price.reason !== 'empty'
+            ? price.reason
+            : undefined);
+
+    const submit = () => {
+        if (missing.length > 0 || busy) return;
+        setNotice(null);
+        startTransition(async () => {
+            const result =
+                mode === 'new'
+                    ? await publishItemAction(itemId, values)
+                    : await saveItemAction(itemId, values);
+
+            if (result.ok) {
+                if (mode === 'new') {
+                    toast.success(t('toast.published'), {
+                        description: t('toast.publishedText'),
+                    });
+                    router.replace(`/panel/items/${itemId}`);
+                } else {
+                    toast.success(t('toast.saved'), {
+                        description: t('toast.savedText'),
+                    });
+                    router.refresh();
+                }
+                return;
+            }
+
+            // Каждый отказ — тостом и строкой под кнопкой; у неверных
+            // полей — ещё и подсказкой у поля.
+            const message = t(
+                refusalKey(result.code) as Parameters<Translate>[0]
+            );
+            toast.error(message);
+            setNotice(message);
+            if (result.code === 'INVALID' && 'errors' in result) {
+                setErrors(result.errors ?? {});
+                focusFirstError(ids, result.errors ?? {});
+            }
+        });
+    };
+
+    const field = (name: ItemField) => `${ids}-${name}`;
+    const hint = (name: ItemField) => `${ids}-${name}-hint`;
+    const note = (name: ItemField) => `${ids}-${name}-note`;
+    const errorText = (code: ItemErrorCode | undefined) =>
+        code ? t(`errors.${code}`) : null;
+
+    return (
+        <form
+            noValidate
+            data-item-id={itemId}
+            onSubmit={e => {
+                e.preventDefault();
+                submit();
+            }}
+            className="glass rounded-2xl p-7.5 max-md:p-5"
+        >
+            <fieldset disabled={pending} className="min-w-0">
+                <h3 className={H3}>{t('steps.photos')}</h3>
+                <div className="mb-5 grid grid-cols-2 gap-4.5 max-sm:grid-cols-1">
+                    {(['front', 'back'] as const).map(side => (
+                        <PhotoSlot
+                            key={side}
+                            side={side}
+                            preview={previews[side]}
+                            uploading={uploading[side]}
+                            invalid={Boolean(errors[side])}
+                            onFile={file => upload(side, file)}
+                        />
+                    ))}
+                </div>
+                <p className={NOTE}>{t('photo.note')}</p>
+
+                <h3 className={cn(H3, 'mt-8.5')}>{t('steps.main')}</h3>
+                <div className="mb-5 grid gap-5">
+                    <Field
+                        id={field('title')}
+                        label={t('fields.title')}
+                        error={errorText(errors.title)}
+                        hintId={hint('title')}
+                    >
+                        <input
+                            id={field('title')}
+                            value={values.title}
+                            maxLength={ITEM_LIMITS.title}
+                            onChange={e => set('title', e.target.value)}
+                            aria-invalid={errors.title ? true : undefined}
+                            aria-describedby={
+                                errors.title ? hint('title') : undefined
+                            }
+                            className="ds-input"
+                        />
+                    </Field>
+                </div>
+                <div className="mb-5 grid grid-cols-2 gap-5 max-md:grid-cols-1">
+                    <Field
+                        id={field('category')}
+                        label={t('fields.category')}
+                        error={errorText(errors.category)}
+                        hintId={hint('category')}
+                        note={t('fields.categoryNote')}
+                        noteId={note('category')}
+                    >
+                        <ChoiceList
+                            id={field('category')}
+                            options={categoryOptions}
+                            value={categoryKey}
+                            onSelect={key =>
+                                set(
+                                    'category',
+                                    key.startsWith(NEW_KEY)
+                                        ? {
+                                              kind: 'new',
+                                              name: key.slice(NEW_KEY.length),
+                                          }
+                                        : { kind: 'existing', id: key }
+                                )
+                            }
+                            onAdd={addCategory}
+                            addLabel={t('fields.categoryAdd')}
+                            addPlaceholder={t('fields.categoryNew')}
+                            maxLength={ITEM_LIMITS.category}
+                            invalid={Boolean(errors.category)}
+                            describedBy={
+                                errors.category
+                                    ? `${hint('category')} ${note('category')}`
+                                    : note('category')
+                            }
+                        />
+                    </Field>
+                    <Field
+                        id={field('size')}
+                        label={t('fields.size')}
+                        error={errorText(errors.size)}
+                        hintId={hint('size')}
+                        note={t('fields.sizeNote')}
+                        noteId={note('size')}
+                    >
+                        <ChoiceList
+                            id={field('size')}
+                            options={sizeOptions}
+                            value={values.size === '' ? null : values.size}
+                            onSelect={key => set('size', key)}
+                            onAdd={addSize}
+                            addLabel={t('fields.sizeAdd')}
+                            addPlaceholder={t('fields.sizeNew')}
+                            maxLength={ITEM_LIMITS.size}
+                            invalid={Boolean(errors.size)}
+                            describedBy={
+                                errors.size
+                                    ? `${hint('size')} ${note('size')}`
+                                    : note('size')
+                            }
+                        />
+                    </Field>
+                    <Field
+                        id={field('price')}
+                        label={t('fields.price')}
+                        error={errorText(priceError)}
+                        hintId={hint('price')}
+                        note={
+                            price.ok
+                                ? t.rich('fields.priceNote', {
+                                      cents: String(price.cents),
+                                      b: chunks => (
+                                          <b
+                                              data-testid="price-cents"
+                                              className="num"
+                                          >
+                                              {chunks}
+                                          </b>
+                                      ),
+                                  })
+                                : t('fields.priceNoteEmpty')
+                        }
+                        noteId={note('price')}
+                        live
+                    >
+                        <div className="relative">
+                            <input
+                                id={field('price')}
+                                inputMode="decimal"
+                                autoComplete="off"
+                                value={values.price}
+                                onChange={e => set('price', e.target.value)}
+                                aria-invalid={priceError ? true : undefined}
+                                aria-describedby={
+                                    priceError
+                                        ? `${hint('price')} ${note('price')}`
+                                        : note('price')
+                                }
+                                className="ds-input num pr-9"
+                            />
+                            <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-t-3"
+                            >
+                                €
+                            </span>
+                        </div>
+                    </Field>
+                    <Field
+                        id={field('materials')}
+                        label={t('fields.materials')}
+                        error={errorText(errors.materials)}
+                        hintId={hint('materials')}
+                        note={t('fields.optional')}
+                        noteId={note('materials')}
+                    >
+                        <input
+                            id={field('materials')}
+                            value={values.materials}
+                            maxLength={ITEM_LIMITS.materials}
+                            onChange={e => set('materials', e.target.value)}
+                            aria-invalid={errors.materials ? true : undefined}
+                            aria-describedby={note('materials')}
+                            className="ds-input"
+                        />
+                    </Field>
+                </div>
+
+                <h3 className={cn(H3, 'mt-8.5')}>{t('steps.description')}</h3>
+                <Field
+                    id={field('description')}
+                    label={t('fields.description')}
+                    error={errorText(errors.description)}
+                    hintId={hint('description')}
+                    srLabel
+                >
+                    <textarea
+                        id={field('description')}
+                        value={values.description}
+                        maxLength={ITEM_LIMITS.description}
+                        rows={6}
+                        onChange={e => set('description', e.target.value)}
+                        aria-invalid={errors.description ? true : undefined}
+                        aria-describedby={
+                            errors.description ? hint('description') : undefined
+                        }
+                        className="ds-input ds-input--area resize-y"
+                    />
+                </Field>
+
+                <div className="mt-7.5 flex flex-wrap items-center gap-3 border-t border-well-line pt-5.5">
+                    <Button
+                        type="submit"
+                        disabled={missing.length > 0 || busy}
+                        className="max-sm:w-full"
+                    >
+                        {pending && (
+                            <Loader2
+                                aria-hidden="true"
+                                className="animate-spin"
+                            />
+                        )}
+                        {pending
+                            ? t('pending')
+                            : mode === 'new'
+                              ? t('publish')
+                              : t('save')}
+                    </Button>
+                    {notice && (
+                        <p
+                            role="alert"
+                            data-testid="form-refusal"
+                            className="w-full text-[13px] leading-[1.5] font-medium text-danger"
+                        >
+                            {notice}
+                        </p>
+                    )}
+                    <Readiness missing={missing} mode={mode} />
+                </div>
+            </fieldset>
+        </form>
+    );
+}
+
+const H3 = 'mb-5 border-b border-well-line pb-2 text-base font-medium text-t-1';
+const NOTE =
+    'mt-1.75 text-[12.5px] leading-[1.5] text-t-3 [&_b]:font-semibold [&_b]:text-acc-text';
+
+function Field({
+    id,
+    label,
+    error,
+    hintId,
+    note,
+    noteId,
+    live,
+    srLabel,
+    children,
+}: {
+    id: string;
+    label: string;
+    error: string | null;
+    hintId: string;
+    note?: React.ReactNode;
+    noteId?: string;
+    live?: boolean;
+    srLabel?: boolean;
+    children: React.ReactNode;
+}) {
+    return (
+        <div className="ds-field min-w-0">
+            <label
+                htmlFor={id}
+                className={cn('ds-label', srLabel && 'sr-only')}
+            >
+                {label}
+            </label>
+            {children}
+            {error && (
+                <p id={hintId} className="ds-hint">
+                    {error}
+                </p>
+            )}
+            {note && (
+                <p
+                    id={noteId}
+                    aria-live={live ? 'polite' : undefined}
+                    className={cn(NOTE, 'mt-0')}
+                >
+                    {note}
+                </p>
+            )}
+        </div>
+    );
+}
+
+/**
+ * Список готовности в подвале (`.fm-check`, `.fm-miss`): строка «Не
+ * хватает…» и шесть строк в две колонки, ниже 1024 — в одну.
+ */
+function Readiness({
+    missing,
+    mode,
+}: {
+    missing: ReadinessKey[];
+    mode: 'new' | 'edit';
+}) {
+    const t = useTranslations('panel.form');
+    const b = (chunks: React.ReactNode) => (
+        <b className="font-semibold text-acc-text">{chunks}</b>
+    );
+
+    return (
+        <>
+            <p
+                data-testid="readiness-summary"
+                aria-live="polite"
+                className={cn(
+                    'mt-3 w-full text-[12.5px] leading-[1.5]',
+                    missing.length === 0 ? 'text-ok' : 'text-t-3'
+                )}
+            >
+                {missing.length === 0
+                    ? mode === 'new'
+                        ? t('ready')
+                        : t('readyEdit')
+                    : missing.length === 1
+                      ? t.rich('missingOne', {
+                            item: t(`missingGenitive.${missing[0]}`),
+                            b,
+                        })
+                      : t.rich('missingMany', {
+                            items: missing
+                                .map(key => t(`missingList.${key}`))
+                                .join(', '),
+                            b,
+                        })}
+            </p>
+            <ul
+                data-testid="readiness"
+                className="mt-1.5 grid w-full grid-cols-2 gap-x-8 max-lg:grid-cols-1"
+            >
+                {READINESS.map(key => {
+                    const done = !missing.includes(key);
+                    return (
+                        <li
+                            key={key}
+                            data-done={done}
+                            className="flex items-center justify-between gap-3 border-b border-well-line py-2.25 text-[13.5px] text-t-2"
+                        >
+                            <span>{t(`readiness.${key}`)}</span>
+                            {done ? (
+                                <span className="inline-flex items-center text-ok">
+                                    <Check
+                                        aria-hidden="true"
+                                        className="size-4"
+                                        strokeWidth={2.4}
+                                    />
+                                    <span className="sr-only">
+                                        {t('readiness.done')}
+                                    </span>
+                                </span>
+                            ) : (
+                                <span className="text-[12.5px] font-semibold text-acc-text">
+                                    {key === 'front' || key === 'back'
+                                        ? t('readiness.noPhoto')
+                                        : t('readiness.empty')}
+                                </span>
+                            )}
+                        </li>
+                    );
+                })}
+            </ul>
+        </>
+    );
+}
+
+function focusFirstError(prefix: string, errors: ItemErrors) {
+    const order: ItemField[] = [
+        'front',
+        'back',
+        'title',
+        'category',
+        'size',
+        'price',
+        'materials',
+        'description',
+    ];
+    const first = order.find(name => errors[name]);
+    if (first) document.getElementById(`${prefix}-${first}`)?.focus();
+}
+
+type Translate = ReturnType<typeof useTranslations<'panel.form'>>;

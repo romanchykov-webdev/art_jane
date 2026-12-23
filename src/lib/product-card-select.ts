@@ -16,6 +16,5 @@ export const productCardSelect = {
     thumbnailFront: true,
     thumbnailBack: true,
     size: true,
-    favoriteCount: true,
     category: { select: { name: true } },
 } satisfies Prisma.ProductSelect;
