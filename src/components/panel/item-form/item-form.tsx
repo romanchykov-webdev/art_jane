@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, Loader2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 
@@ -16,16 +16,20 @@ import { compressPhoto, isPhotoFile } from '@/lib/compress-photo';
 import { refusalKey } from '@/lib/item-refusal';
 import { parseEuros } from '@/lib/euro-price';
 import { PHOTO_BUCKET, type PhotoSide } from '@/lib/item-photos';
+import { ORDER_TIME_ZONE } from '@/lib/order-number';
+import { releaseParts } from '@/lib/panel-date';
 import {
     ITEM_LIMITS,
     missingFields,
     READINESS,
+    releaseProblem,
     type ItemErrorCode,
     type ItemErrors,
     type ItemField,
     type ItemFormValues,
     type ReadinessKey,
 } from '@/lib/panel-item-form';
+import { romeWallToUtc, utcToRomeWall } from '@/lib/rome-time';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 
@@ -42,6 +46,11 @@ interface Props {
     itemId: string;
     initial: ItemFormValues;
     options: FormOptions;
+    /**
+     * Правка уже вышедшей вещи: «Отложить» с будущей датой уберёт её с
+     * витрины — под полем об этом строка (задача 36).
+     */
+    released?: boolean;
 }
 
 const NEW_KEY = 'new:';
@@ -56,13 +65,20 @@ const NEW_KEY = 'new:';
  * ссылка от экшена, загрузка из браузера мимо сервера. В форме остаётся
  * путь файла; на витрину он попадёт с «Опубликовать» / «Сохранить».
  */
-export function ItemForm({ mode, itemId: issuedId, initial, options }: Props) {
+export function ItemForm({
+    mode,
+    itemId: issuedId,
+    initial,
+    options,
+    released = false,
+}: Props) {
     // id — на всю жизнь формы. Страница новой вещи заводит его на сервере,
     // а перерисовка страницы (`router.refresh()` после слияния гостевых
     // данных, `GuestSyncBridge`) приносит новый: фото уже лежат в папке
     // первого, и публикация с новым получала `BAD_PHOTO`.
     const [itemId] = useState(issuedId);
     const t = useTranslations('panel.form');
+    const locale = useLocale();
     const router = useRouter();
     const ids = useId();
     const [values, setValues] = useState<ItemFormValues>(initial);
@@ -81,6 +97,9 @@ export function ItemForm({ mode, itemId: issuedId, initial, options }: Props) {
     /** Отказ последнего действия — строкой в подвале, не только тостом. */
     const [notice, setNotice] = useState<string | null>(null);
     const blobs = useRef<string[]>([]);
+    // Часы для «дата уже прошла»: идут при каждой правке поля, а не при
+    // каждой отрисовке — отрисовка обязана быть чистой.
+    const [clock, setClock] = useState(() => Date.now());
 
     // Превью `blob:` живут, пока открыта форма.
     useEffect(() => {
@@ -95,10 +114,31 @@ export function ItemForm({ mode, itemId: issuedId, initial, options }: Props) {
         setValues(prev => ({ ...prev, [key]: value }));
         setErrors(prev => ({ ...prev, [key]: undefined }));
         setNotice(null);
+        setClock(Date.now());
     };
 
     const missing = missingFields(values);
     const busy = pending || uploading.front || uploading.back;
+    const releaseIssue = releaseProblem(values, new Date(clock));
+    const releaseAt =
+        values.publish === 'later' ? romeWallToUtc(values.releaseAt) : null;
+
+    /**
+     * «Отложить до даты»: пустое поле получает завтрашние 10:00 по Риму —
+     * поле оживает уже с датой, которую остаётся поправить.
+     */
+    const choosePublish = (publish: ItemFormValues['publish']) => {
+        set('publish', publish);
+        if (publish === 'later' && values.releaseAt.trim() === '') {
+            const tomorrow = utcToRomeWall(new Date(Date.now() + 86_400_000));
+            set('releaseAt', `${tomorrow.slice(0, 11)}10:00`);
+        }
+        setErrors(prev => {
+            const next = { ...prev };
+            delete next.releaseAt;
+            return next;
+        });
+    };
 
     const upload = async (side: PhotoSide, file: File) => {
         if (!isPhotoFile(file)) {
@@ -201,6 +241,12 @@ export function ItemForm({ mode, itemId: issuedId, initial, options }: Props) {
 
     const submit = () => {
         if (missing.length > 0 || busy) return;
+        const issue = releaseProblem(values, new Date());
+        if (issue) {
+            setClock(Date.now());
+            setErrors(prev => ({ ...prev, releaseAt: issue }));
+            return;
+        }
         setNotice(null);
         startTransition(async () => {
             const result =
@@ -210,9 +256,22 @@ export function ItemForm({ mode, itemId: issuedId, initial, options }: Props) {
 
             if (result.ok) {
                 if (mode === 'new') {
-                    toast.success(t('toast.published'), {
-                        description: t('toast.publishedText'),
-                    });
+                    const at =
+                        values.publish === 'later'
+                            ? romeWallToUtc(values.releaseAt)
+                            : null;
+                    if (at) {
+                        toast.success(t('toast.scheduled'), {
+                            description: t(
+                                'toast.scheduledText',
+                                releaseParts(at, new Date(), locale)
+                            ),
+                        });
+                    } else {
+                        toast.success(t('toast.published'), {
+                            description: t('toast.publishedText'),
+                        });
+                    }
                     router.replace(`/panel/items/${itemId}`);
                 } else {
                     toast.success(t('toast.saved'), {
@@ -224,10 +283,16 @@ export function ItemForm({ mode, itemId: issuedId, initial, options }: Props) {
             }
 
             // Каждый отказ — тостом и строкой под кнопкой; у неверных
-            // полей — ещё и подсказкой у поля.
-            const message = t(
-                refusalKey(result.code) as Parameters<Translate>[0]
-            );
+            // полей — ещё и подсказкой у поля. «Идёт оплата» называет время,
+            // до которого покупатель её завершает (по Риму).
+            const message =
+                result.code === 'PAYING'
+                    ? result.until
+                        ? t('refusal.paying', {
+                              time: romeClock(new Date(result.until)),
+                          })
+                        : t('refusal.payingNoTime')
+                    : t(refusalKey(result.code) as Parameters<Translate>[0]);
             toast.error(message);
             setNotice(message);
             if (result.code === 'INVALID' && 'errors' in result) {
@@ -439,10 +504,32 @@ export function ItemForm({ mode, itemId: issuedId, initial, options }: Props) {
                     />
                 </Field>
 
+                <Publication
+                    ids={ids}
+                    publish={values.publish}
+                    releaseAt={values.releaseAt}
+                    error={errorText(
+                        errors.releaseAt ?? releaseIssue ?? undefined
+                    )}
+                    hides={
+                        mode === 'edit' &&
+                        released &&
+                        releaseAt &&
+                        !releaseIssue
+                            ? releaseParts(releaseAt, new Date(clock), locale)
+                            : null
+                    }
+                    min={utcToRomeWall(new Date(clock))}
+                    onPublish={choosePublish}
+                    onReleaseAt={value => set('releaseAt', value)}
+                />
+
                 <div className="mt-7.5 flex flex-wrap items-center gap-3 border-t border-well-line pt-5.5">
                     <Button
                         type="submit"
-                        disabled={missing.length > 0 || busy}
+                        disabled={
+                            missing.length > 0 || busy || releaseIssue !== null
+                        }
                         className="max-sm:w-full"
                     >
                         {pending && (
@@ -616,9 +703,127 @@ function focusFirstError(prefix: string, errors: ItemErrors) {
         'price',
         'materials',
         'description',
+        'releaseAt',
     ];
     const first = order.find(name => errors[name]);
     if (first) document.getElementById(`${prefix}-${first}`)?.focus();
 }
 
 type Translate = ReturnType<typeof useTranslations<'panel.form'>>;
+
+/** «14:38» по Риму — срок оплаты в отказе «идёт оплата». */
+function romeClock(date: Date): string {
+    return new Intl.DateTimeFormat('ru', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+        timeZone: ORDER_TIME_ZONE,
+    }).format(date);
+}
+
+/**
+ * Шаг «4. Публикация» (`b41`, шаг 6 листа; номер — по нынешнему числу
+ * шагов формы): «Опубликовать сразу» и «Отложить до даты», поле даты и
+ * времени выхода оживает при «отложить». Время — римское при любом поясе
+ * браузера: значение поля читается как время Рима (`rome-time.ts`).
+ * Пункта «Оставить черновиком» нет — задача 37.
+ */
+function Publication({
+    ids,
+    publish,
+    releaseAt,
+    error,
+    hides,
+    min,
+    onPublish,
+    onReleaseAt,
+}: {
+    ids: string;
+    publish: ItemFormValues['publish'];
+    releaseAt: string;
+    error: string | null;
+    /** Вышедшая вещь уйдёт с витрины до этой даты — строка под полем. */
+    hides: { day: string; time: string } | null;
+    min: string;
+    onPublish: (publish: ItemFormValues['publish']) => void;
+    onReleaseAt: (value: string) => void;
+}) {
+    const t = useTranslations('panel.form');
+    const later = publish === 'later';
+    const field = `${ids}-releaseAt`;
+    const hint = `${ids}-releaseAt-hint`;
+    const note = `${ids}-releaseAt-note`;
+
+    return (
+        <>
+            <h3 className={cn(H3, 'mt-8.5')}>{t('steps.publish')}</h3>
+            <div
+                role="radiogroup"
+                aria-label={t('publication.legend')}
+                className="flex flex-col gap-2.5"
+            >
+                {(['now', 'later'] as const).map(value => {
+                    const on = publish === value;
+                    return (
+                        <label key={value} className="ds-opt">
+                            <input
+                                type="radio"
+                                name={`${ids}-publish`}
+                                value={value}
+                                checked={on}
+                                onChange={() => onPublish(value)}
+                                className="peer sr-only"
+                            />
+                            <span
+                                aria-hidden="true"
+                                data-checked={on ? '' : undefined}
+                                className="ds-check ds-check--rad peer-focus-visible:border-acc peer-focus-visible:shadow-(--focus-ring)"
+                            >
+                                <Check className="size-3.25" strokeWidth={3} />
+                            </span>
+                            <span>
+                                <span className="ds-opt-t block">
+                                    {t(`publication.${value}`)}
+                                </span>
+                                <span className="ds-opt-s block">
+                                    {t(`publication.${value}Text`)}
+                                </span>
+                            </span>
+                        </label>
+                    );
+                })}
+            </div>
+            <div className="mt-4.5 grid grid-cols-2 gap-5 max-md:grid-cols-1">
+                <div className="ds-field min-w-0">
+                    <label htmlFor={field} className="ds-label">
+                        {t('publication.date')}
+                    </label>
+                    <input
+                        id={field}
+                        type="datetime-local"
+                        step={60}
+                        min={later ? min : undefined}
+                        value={releaseAt}
+                        disabled={!later}
+                        onChange={e => onReleaseAt(e.target.value)}
+                        aria-invalid={later && error ? true : undefined}
+                        aria-describedby={
+                            later && error ? `${hint} ${note}` : note
+                        }
+                        className="ds-input num"
+                    />
+                    {later && error && (
+                        <p id={hint} className="ds-hint">
+                            {error}
+                        </p>
+                    )}
+                    <p id={note} className={cn(NOTE, 'mt-0')}>
+                        {hides
+                            ? t('publication.hides', hides)
+                            : t('publication.dateNote')}
+                    </p>
+                </div>
+            </div>
+        </>
+    );
+}

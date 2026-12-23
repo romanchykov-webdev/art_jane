@@ -38,6 +38,9 @@ beforeAll(async () => {
         thumbnailBack: 'https://example.test/back.webp',
         sequenceFolder: 'sequence',
         categoryId: category.id,
+        // Явно в прошлом: часы базы спешат, `DEFAULT now()` дал бы вещь,
+        // «ещё не вышедшую» первые доли секунды (задача 36).
+        publishedAt: new Date(Date.now() - 60_000),
     };
     await prisma.product.createMany({
         data: [
@@ -57,7 +60,11 @@ afterAll(async () => {
 
 describe('findStoryProducts', () => {
     it('обе вещи есть — две карточки, в порядке адресов', async () => {
-        const products = await findStoryProducts(prisma, [second, first]);
+        const products = await findStoryProducts(
+            prisma,
+            [second, first],
+            new Date()
+        );
 
         expect(products.map(p => p.slug)).toEqual([second, first]);
         // Поля карточки каталога — те же, что у `ProductCard`.
@@ -74,7 +81,11 @@ describe('findStoryProducts', () => {
     it('одной нет — одна карточка', async () => {
         await prisma.product.delete({ where: { slug: first } });
 
-        const products = await findStoryProducts(prisma, [first, second]);
+        const products = await findStoryProducts(
+            prisma,
+            [first, second],
+            new Date()
+        );
 
         expect(products.map(p => p.slug)).toEqual([second]);
     });
@@ -83,7 +94,7 @@ describe('findStoryProducts', () => {
         await prisma.product.delete({ where: { slug: second } });
 
         await expect(
-            findStoryProducts(prisma, [first, second])
+            findStoryProducts(prisma, [first, second], new Date())
         ).resolves.toEqual([]);
     });
 });

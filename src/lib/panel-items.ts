@@ -1,6 +1,7 @@
 import type { ProductStatus } from '@/generated/prisma';
 
 import { SECTION_PREVIEW } from './home-section';
+import { isReleased } from './released';
 
 /**
  * Раздел «Вещи» панели (задача 34, лист `b40`) — логика сетки без экрана.
@@ -21,6 +22,8 @@ export interface PanelItem {
     size: string;
     categoryId: string;
     createdAt: Date;
+    /** Дата выхода (задача 36): в будущем — вещь запланирована. */
+    publishedAt: Date;
     /** Строк `Favorite` — живой счёт. */
     favorites: number;
     /** Строк `CartItem`. */
@@ -60,26 +63,49 @@ export function itemState(
 }
 
 /**
- * Сегменты фильтра. «Запланированные» появятся с датой публикации
- * (задача 35). «Забронированные» — и живая бронь, и истёкшая: в базе у
- * обеих `RESERVED`, разницу видно на карточке (`b40`).
+ * Куда вещь попадает в фильтре (задача 36, `b40`): отложенная — в
+ * «Запланированные», и только туда; остальные — по состоянию. На карточке
+ * доступность и публикация независимы (бейдж слева, плашка даты справа),
+ * а в фильтре состояние исключающее: 1 + 18 + 2 + 5 = 26.
  */
-export const PANEL_FILTERS = ['all', 'available', 'reserved', 'sold'] as const;
+export type PanelBucket = PanelItemState | 'scheduled';
+
+export function itemBucket(
+    item: Pick<PanelItem, 'status' | 'reservedUntil' | 'publishedAt'>,
+    now: Date
+): PanelBucket {
+    return isReleased(item, now) ? itemState(item, now) : 'scheduled';
+}
+
+/**
+ * Сегменты фильтра: «Запланированные» — вторым, после «Все» (задача 36).
+ * «Забронированные» — и живая бронь, и истёкшая: в базе у обеих
+ * `RESERVED`, разницу видно на карточке (`b40`).
+ */
+export const PANEL_FILTERS = [
+    'all',
+    'scheduled',
+    'available',
+    'reserved',
+    'sold',
+] as const;
 export type PanelFilter = (typeof PANEL_FILTERS)[number];
 
 export function matchesFilter(
-    state: PanelItemState,
+    bucket: PanelBucket,
     filter: PanelFilter
 ): boolean {
     switch (filter) {
         case 'all':
             return true;
+        case 'scheduled':
+            return bucket === 'scheduled';
         case 'available':
-            return state === 'available';
+            return bucket === 'available';
         case 'reserved':
-            return state === 'reserved' || state === 'stale';
+            return bucket === 'reserved' || bucket === 'stale';
         case 'sold':
-            return state === 'sold';
+            return bucket === 'sold';
     }
 }
 
@@ -87,11 +113,11 @@ export function filterCounts(
     items: readonly PanelItem[],
     now: Date
 ): Record<PanelFilter, number> {
-    const counts = { all: 0, available: 0, reserved: 0, sold: 0 };
+    const counts = { all: 0, scheduled: 0, available: 0, reserved: 0, sold: 0 };
     for (const item of items) {
-        const state = itemState(item, now);
+        const bucket = itemBucket(item, now);
         for (const filter of PANEL_FILTERS) {
-            if (matchesFilter(state, filter)) counts[filter] += 1;
+            if (matchesFilter(bucket, filter)) counts[filter] += 1;
         }
     }
     return counts;
@@ -110,20 +136,23 @@ export function panelSummary(
         available: counts.available,
         reserved: counts.reserved,
         sold: counts.sold,
+        scheduled: counts.scheduled,
     };
 }
 
 /**
  * Порядок внутри секции (решение владельца 9–10 октября): непроданное
  * новее сверху, проданное в конце. Бронь стоит среди непроданных по дате
- * — её ещё могут не выкупить.
+ * — её ещё могут не выкупить. «Новее» — по дате выхода, как на витрине
+ * (решение владельца 23 декабря, задача 36): отложенная стоит сверху своей
+ * категории; в подвале карточки по-прежнему дата добавления.
  */
 export function sortPanelItems(items: readonly PanelItem[]): PanelItem[] {
     return [...items].sort((a, b) => {
         const soldA = a.status === 'SOLD' ? 1 : 0;
         const soldB = b.status === 'SOLD' ? 1 : 0;
         if (soldA !== soldB) return soldA - soldB;
-        return b.createdAt.getTime() - a.createdAt.getTime();
+        return b.publishedAt.getTime() - a.publishedAt.getTime();
     });
 }
 
@@ -200,7 +229,7 @@ export function buildPanelView({
 
     const byCategory = new Map<string, PanelItem[]>();
     for (const item of items) {
-        if (!matchesFilter(itemState(item, now), filter)) continue;
+        if (!matchesFilter(itemBucket(item, now), filter)) continue;
         if (!searchMatch(item.title, item.slug, query).found) continue;
         const list = byCategory.get(item.categoryId) ?? [];
         list.push(item);

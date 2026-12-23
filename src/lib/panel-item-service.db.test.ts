@@ -84,6 +84,7 @@ function item(id: string, over: Partial<ParsedItem> = {}): ParsedItem {
         price: 15000,
         materials: null,
         description: 'Вещь для теста формы.',
+        publishedAt: null,
         ...over,
     };
 }
@@ -104,6 +105,8 @@ async function seedItem(over: Record<string, unknown> = {}) {
             sequenceFolder: '',
             sequenceFrameCount: 0,
             categoryId,
+            // Явно в прошлом: часы базы спешат (задача 36).
+            publishedAt: new Date(Date.now() - 60_000),
             ...over,
         },
     });

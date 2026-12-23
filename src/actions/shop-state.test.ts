@@ -75,11 +75,16 @@ describe('getShopState гостя', () => {
         await getShopState();
 
         expect(setCookie).not.toHaveBeenCalled();
+        // Задача 36: невышедшие вещи в списках не показываются.
+        const where = {
+            guestId: 'guest-1',
+            product: { publishedAt: { lte: expect.any(Date) } },
+        };
         expect(cartFindMany).toHaveBeenCalledWith(
-            expect.objectContaining({ where: { guestId: 'guest-1' } })
+            expect.objectContaining({ where })
         );
         expect(favoriteFindMany).toHaveBeenCalledWith(
-            expect.objectContaining({ where: { guestId: 'guest-1' } })
+            expect.objectContaining({ where })
         );
     });
 });

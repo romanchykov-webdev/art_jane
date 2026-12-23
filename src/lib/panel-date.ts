@@ -39,6 +39,32 @@ export function stateDateLabel(
     return `${day}, ${time}`;
 }
 
+/**
+ * Дата выхода отложенной вещи (задача 36, листы `b40`, `b41`): день и
+ * время по Риму — «12 окт» и «10:00». Из них словарь собирает плашку
+ * карточки «12 окт, 10:00», статус «Выйдет 12 окт, 10:00» и подпись
+ * «Откроется 12 окт в 10:00». Год — только если выход не в нынешнем году
+ * (по Риму), как у даты добавления.
+ */
+export function releaseParts(
+    date: Date,
+    now: Date,
+    locale: string
+): { day: string; time: string } {
+    const year = (d: Date) =>
+        new Intl.DateTimeFormat('en', {
+            year: 'numeric',
+            timeZone: ORDER_TIME_ZONE,
+        }).format(d);
+    const time = new Intl.DateTimeFormat(locale, {
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+        timeZone: ORDER_TIME_ZONE,
+    }).format(date);
+    return { day: shortDate(date, locale, year(date) !== year(now)), time };
+}
+
 function shortDate(date: Date, locale: string, withYear: boolean): string {
     const parts = new Intl.DateTimeFormat(locale, {
         day: 'numeric',

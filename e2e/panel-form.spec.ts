@@ -187,15 +187,24 @@ test.beforeAll(async ({ playwright, baseURL }) => {
             sequenceFolder: '',
             categoryId: category.id,
         };
+        // Даты — явно, в прошлом и по порядку заведения: витрина и сетка
+        // ставят по дате выхода (задача 36), а `DEFAULT now()` дал бы всем
+        // одно «сейчас» по часам базы, которые спешат, — вещь первые доли
+        // секунды «ещё не вышла».
+        const start = Date.now() - 10 * 60_000;
+        let made = 0;
         const make = async (
             key: keyof typeof titles,
             extra: Record<string, unknown> = {}
         ) => {
+            const at = new Date(start + made++ * 1000);
             const product = await prisma.product.create({
                 data: {
                     ...base,
                     title: titles[key],
                     slug: `${categorySlug}-${key}`,
+                    createdAt: at,
+                    publishedAt: at,
                     ...extra,
                 },
             });

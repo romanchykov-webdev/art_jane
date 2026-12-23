@@ -7,8 +7,17 @@ import { ProductInfo } from '@/components/shared/product-page/product-info';
 import { ProductRecommendations } from '@/components/shared/product-page/product-recommendations';
 import { prisma } from '@/lib/prisma';
 import { getSimilarProducts } from '@/lib/similar-products';
+import { findStorefrontProduct } from '@/lib/storefront-queries';
 import { hasThreeSixty } from '@/lib/three-sixty';
 import { StorageFolder } from '@/lib/supabase-paths';
+
+/**
+ * На каждый запрос, без кеша (задача 36, п. 4): у отложенной вещи до даты
+ * выхода — «Страницы нет», а в назначенный час страница открывается сама,
+ * без пересборки и без `revalidatePath`. Кешированная 404 держалась бы до
+ * следующей пересборки.
+ */
+export const dynamic = 'force-dynamic';
 
 interface ProductPageProps {
     params: Promise<{ locale: string; slug: string }>;
@@ -25,31 +34,15 @@ interface ProductPageProps {
 export default async function ProductPage({ params }: ProductPageProps) {
     const { slug } = await params;
 
-    const product = await prisma.product.findUnique({
-        where: { slug },
-        select: {
-            id: true,
-            title: true,
-            price: true,
-            description: true,
-            size: true,
-            status: true,
-            categoryId: true,
-            thumbnailFront: true,
-            thumbnailBack: true,
-            sequenceFolder: true,
-            sequenceFrameCount: true,
-            category: {
-                select: { name: true },
-            },
-        },
-    });
+    // Не вышла (дата выхода в будущем) — для покупателя её нет: 404.
+    const now = new Date();
+    const product = await findStorefrontProduct(prisma, slug, now);
 
     if (!product) {
         notFound();
     }
 
-    const similar = await getSimilarProducts(product);
+    const similar = await getSimilarProducts(prisma, product, now);
 
     const productImages = [
         product.thumbnailFront,

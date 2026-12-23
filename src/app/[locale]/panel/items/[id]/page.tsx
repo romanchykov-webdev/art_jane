@@ -18,6 +18,8 @@ import {
     loadItemState,
 } from '@/lib/panel-item-service';
 import { prisma } from '@/lib/prisma';
+import { isReleased } from '@/lib/released';
+import { utcToRomeWall } from '@/lib/rome-time';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,12 +54,15 @@ export default async function EditItemPage({ params }: Props) {
     const item = await loadItem(id);
     if (!item) notFound();
 
+    const now = new Date();
     const [info, options, origin] = await Promise.all([
-        loadItemState(prisma, id, new Date()),
+        loadItemState(prisma, id, now),
         loadFormOptions(prisma),
         requestOrigin(),
     ]);
     if (!info) notFound();
+    // Отложенная (задача 36): в форме — «Отложить до даты» с её датой по Риму.
+    const released = isReleased(item, now);
 
     const storefrontUrl =
         origin +
@@ -77,15 +82,17 @@ export default async function EditItemPage({ params }: Props) {
                     title={item.title}
                     info={info}
                     storefrontUrl={storefrontUrl}
+                    now={now}
                 />
             }
         >
             <ItemForm
                 // Сохранённое с сервера сбрасывает форму: в полях — то,
                 // что теперь в базе.
-                key={`${item.title}|${item.price}|${item.thumbnailFront}|${item.thumbnailBack}`}
+                key={`${item.title}|${item.price}|${item.thumbnailFront}|${item.thumbnailBack}|${item.publishedAt.toISOString()}`}
                 mode="edit"
                 itemId={id}
+                released={released}
                 initial={{
                     front: item.thumbnailFront,
                     back: item.thumbnailBack,
@@ -95,6 +102,8 @@ export default async function EditItemPage({ params }: Props) {
                     price: euros(item.price),
                     materials: item.materials ?? '',
                     description: item.description,
+                    publish: released ? 'now' : 'later',
+                    releaseAt: released ? '' : utcToRomeWall(item.publishedAt),
                 }}
                 options={options}
             />

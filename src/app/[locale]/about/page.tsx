@@ -53,10 +53,12 @@ const STEPS = [1, 2, 3, 4, 5] as const;
 export default async function AboutPage() {
     const t = await getTranslations('about');
 
-    const products = await findStoryProducts(prisma, [
-        STORY_SLUGS.guardianCat,
-        STORY_SLUGS.ilMioMondo,
-    ]);
+    // Только вышедшие (задача 36): отложенной вещи покупатель не видит.
+    const products = await findStoryProducts(
+        prisma,
+        [STORY_SLUGS.guardianCat, STORY_SLUGS.ilMioMondo],
+        new Date()
+    );
     const guardianCat = products.find(p => p.slug === STORY_SLUGS.guardianCat);
     const ilMioMondo = products.find(p => p.slug === STORY_SLUGS.ilMioMondo);
 

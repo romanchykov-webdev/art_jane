@@ -74,6 +74,12 @@ model Product {
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
 
+  // Дата выхода (задача 36): покупатель видит вещь, только когда
+  // `publishedAt <= now` (`src/lib/released.ts`). Будущая — вещь отложена:
+  // для покупателя её нет, в панели — «Запланированные». Витрина ставит
+  // новое сверху по этой дате.
+  publishedAt        DateTime      @default(now())
+
   @@index([categoryId])
   @@index([status])
   @@index([slug])

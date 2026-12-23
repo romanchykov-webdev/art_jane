@@ -138,6 +138,9 @@ test.beforeAll(async ({ playwright, baseURL }) => {
                     ...rows[key],
                     title: titles[key],
                     slug: `${categorySlug}-${key}`,
+                    // Дата выхода — явно в прошлом (задача 36): часы базы
+                    // спешат, `DEFAULT now()` дал бы «ещё не вышедшую».
+                    publishedAt: new Date(Date.now() - 60_000),
                     ...(key === 'held'
                         ? {
                               reservedUntil: new Date(
@@ -265,6 +268,9 @@ test('сценарий 3: счётчики вкладок и итог меняю
         cart: ['first', 'second'],
     });
     await openProfile(page);
+    // Слияние гостевых данных при загрузке — тоже экшен: дождаться его,
+    // чтобы ответы ниже были ответами удаления.
+    await page.waitForLoadState('networkidle');
 
     await expect(tabCount(page, 'Избранное')).toHaveText('3');
     await expect(tabCount(page, 'Корзина')).toHaveText('2');
@@ -279,17 +285,19 @@ test('сценарий 3: счётчики вкладок и итог меняю
     ).toBeVisible();
 
     // Удаление — экшен в фоне: перед перезагрузкой ниже ждём его ответа,
-    // иначе переход обрывает запрос и база ещё помнит вещь.
+    // иначе переход обрывает запрос и база ещё помнит вещь. Тост же
+    // появляется сразу по нажатию и живёт 4 с — проверять его до ответа
+    // экшена: под нагрузкой полного прогона ответ бывает дольше.
     const favoriteSaved = page.waitForResponse(isServerAction);
     await row(favorites, 'sold')
         .getByRole('button', { name: 'Убрать из избранного' })
         .click();
-    await favoriteSaved;
-    await expect(tabCount(page, 'Избранное')).toHaveText('2');
-    await expect(row(favorites, 'sold')).toHaveCount(0);
     await expect(
         toast(page).filter({ hasText: 'Убрали из избранного' })
     ).toBeVisible();
+    await expect(tabCount(page, 'Избранное')).toHaveText('2');
+    await expect(row(favorites, 'sold')).toHaveCount(0);
+    await favoriteSaved;
 
     await tab(page, 'Корзина').click();
     const cart = page.getByRole('tabpanel');
@@ -299,12 +307,12 @@ test('сценарий 3: счётчики вкладок и итог меняю
     await row(cart, 'second')
         .getByRole('button', { name: 'Убрать из корзины' })
         .click();
-    await cartSaved;
-    await expect(tabCount(page, 'Корзина')).toHaveText('1');
-    await expect(cart.getByTestId('cart-total')).toHaveText('150 €');
     await expect(
         toast(page).filter({ hasText: 'Убрали из корзины' })
     ).toBeVisible();
+    await expect(tabCount(page, 'Корзина')).toHaveText('1');
+    await expect(cart.getByTestId('cart-total')).toHaveText('150 €');
+    await cartSaved;
 
     // Без перезагрузки — и после неё то же: удаление дошло до базы.
     await openProfile(page);
@@ -1438,6 +1446,9 @@ test('сценарий 6: «Выйти» — «До встречи!», глав�
 }) => {
     await setShop({ favorites: [], cart: [] });
     await openProfile(page);
+    // Слияние гостевых данных при загрузке — экшен, и переход Next ставит в
+    // очередь за ним: «Выйти» до его ответа уводит на главную с задержкой.
+    await page.waitForLoadState('networkidle');
 
     await page.getByRole('button', { name: 'Выйти' }).click();
     await expect(toast(page)).toContainText('До встречи!');

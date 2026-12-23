@@ -3,8 +3,8 @@ import { CheckoutContactInfo } from '@/components/shared/checkout/checkout-conta
 import { CheckoutErrorDialog } from '@/components/shared/checkout/checkout-error-dialog';
 import { CheckoutHeader } from '@/components/shared/checkout/checkout-header';
 import { auth } from '@/lib/auth';
-import { mapToStoreProduct } from '@/lib/mappers';
 import { prisma } from '@/lib/prisma';
+import { loadCheckoutCart } from '@/lib/storefront-queries';
 import { StoreProduct } from '@/types/product';
 import { type UnavailableProduct } from '@/types/checkout';
 import { redirect } from '@/i18n/navigation';
@@ -31,12 +31,9 @@ export default async function CheckoutPage({
     }
 
     // Читаем корзину напрямую из БД по сессии пользователя (без try/catch, ошибки всплывают в error.tsx)
-    const cartItems = await prisma.cartItem.findMany({
-        where: { userId: session.user.id },
-        include: { product: true },
-        orderBy: { createdAt: 'asc' },
-    });
-    const cart = cartItems.map(mapToStoreProduct);
+    // Только вышедшие вещи (задача 36): невышедшая в корзине лежит, но
+    // покупателю не видна и в заказ не идёт — экшен считает так же.
+    const cart = await loadCheckoutCart(prisma, session.user.id, new Date());
 
     // 2. Достаем данные юзера для формы
     const dbUser = await prisma.user.findUnique({

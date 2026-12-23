@@ -50,6 +50,7 @@ export default defineConfig({
                 /profile\.spec\.ts$/,
                 /panel\.spec\.ts$/,
                 /panel-form\.spec\.ts$/,
+                /panel-schedule\.spec\.ts$/,
             ],
         },
         // Панель владельца (задача 34) — со своим владельцем `e2e-…` и
@@ -70,6 +71,14 @@ export default defineConfig({
             name: 'panel-form',
             testMatch: /panel-form\.spec\.ts$/,
             use: { ...devices['Desktop Chrome'], ...clientIp(7) },
+            dependencies: ['setup'],
+        },
+        // Дата выхода и «Править категории» (задача 36) — свои владелец и
+        // покупатель `e2e-…`, после `setup` по той же причине.
+        {
+            name: 'panel-schedule',
+            testMatch: /panel-schedule\.spec\.ts$/,
+            use: { ...devices['Desktop Chrome'], ...clientIp(8) },
             dependencies: ['setup'],
         },
         {

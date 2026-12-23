@@ -41,6 +41,7 @@ vi.mock('@/lib/stripe', () => ({
 vi.mock('@/lib/prisma', () => ({ prisma: {} }));
 
 const actions = await import('./panel-items');
+const { utcToRomeWall } = await import('@/lib/rome-time');
 
 const ID = '0b7f3a52-6a1e-4d8e-9a43-2b9c5f1e7d10';
 const INPUT = {
@@ -166,5 +167,71 @@ describe('владельцу', () => {
             actions.setItemSoldAction(ID, 'yes' as unknown as boolean)
         ).resolves.toEqual({ ok: false, code: 'INVALID' });
         expect(service.setItemSold).not.toHaveBeenCalled();
+    });
+});
+
+/**
+ * Дата выхода (задача 36, п. 5, сценарии 4 и 9) идёт теми же экшенами,
+ * «Опубликовать» и «Сохранить»: замок тот же, дата проверяется на
+ * сервере, отказ «идёт оплата» передаётся форме как есть.
+ */
+describe('задача 36: дата выхода', () => {
+    const inDays = (days: number) =>
+        utcToRomeWall(new Date(Date.now() + days * 86_400_000));
+    const LATER = { ...INPUT, publish: 'later', releaseAt: inDays(2) };
+
+    it('сценарий 9: без роли «отложить» не проходит ни новой, ни правкой', async () => {
+        viewerIsAdmin.mockResolvedValue(false);
+
+        await expect(actions.publishItemAction(ID, LATER)).resolves.toEqual({
+            ok: false,
+            code: 'FORBIDDEN',
+        });
+        await expect(actions.saveItemAction(ID, LATER)).resolves.toEqual({
+            ok: false,
+            code: 'FORBIDDEN',
+        });
+        expect(service.publishItem).not.toHaveBeenCalled();
+        expect(service.updateItem).not.toHaveBeenCalled();
+    });
+
+    it('владелец: дата уходит в сервис мгновением UTC', async () => {
+        await actions.saveItemAction(ID, LATER);
+
+        const [, , , data] = service.updateItem.mock.calls[0]! as unknown[];
+        const publishedAt = (data as { publishedAt: Date | null }).publishedAt;
+        expect(publishedAt).toBeInstanceOf(Date);
+        expect(utcToRomeWall(publishedAt!)).toBe(LATER.releaseAt);
+    });
+
+    it('сценарий 4: прошедшая дата — INVALID у поля, запись не идёт', async () => {
+        const result = await actions.publishItemAction(ID, {
+            ...INPUT,
+            publish: 'later',
+            releaseAt: inDays(-1),
+        });
+
+        expect(result).toEqual({
+            ok: false,
+            code: 'INVALID',
+            errors: { releaseAt: 'past' },
+        });
+        expect(service.publishItem).not.toHaveBeenCalled();
+    });
+
+    it('сценарий 4: «идёт оплата» — отказ сервиса со временем передаётся как есть', async () => {
+        const until = '2026-12-23T13:38:00.000Z';
+        service.updateItem.mockResolvedValueOnce({
+            ok: false,
+            code: 'PAYING',
+            until,
+        } as never);
+
+        await expect(actions.saveItemAction(ID, LATER)).resolves.toEqual({
+            ok: false,
+            code: 'PAYING',
+            until,
+        });
+        expect(revalidatePath).not.toHaveBeenCalled();
     });
 });

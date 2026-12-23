@@ -19,6 +19,8 @@ const KEYS: Record<FormRefusal, string> = {
     BAD_PHOTO: 'refusal.badPhoto',
     NO_CATEGORY: 'refusal.noCategory',
     NOT_FOUND: 'refusal.notFound',
+    // Со временем — форма подставляет `{time}` сама (`item-form.tsx`).
+    PAYING: 'refusal.paying',
 };
 
 export function refusalKey(code: FormRefusal): string {

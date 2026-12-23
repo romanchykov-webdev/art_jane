@@ -1,7 +1,7 @@
 'use server';
 
 import { prisma } from '@/lib/prisma';
-import { productCardSelect } from '@/lib/product-card-select';
+import { loadMoreInCategory } from '@/lib/storefront-queries';
 import { ProductCardData } from '@/types/product';
 
 export type GetMoreProductsResult =
@@ -33,15 +33,14 @@ export async function getMoreProductsByCategory(
     }
 
     try {
-        const products = await prisma.product.findMany({
-            where: {
-                categoryId: categoryId,
-            },
-            skip: skip,
-            take: take,
-            orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
-            select: productCardSelect,
-        });
+        // Только вышедшие, в порядке главной (задача 36).
+        const products = await loadMoreInCategory(
+            prisma,
+            categoryId,
+            skip,
+            take,
+            new Date()
+        );
 
         return { success: true, data: products };
     } catch (error) {

@@ -2,6 +2,8 @@ import type { PrismaClient } from '@/generated/prisma';
 import { productCardSelect } from '@/lib/product-card-select';
 import type { ProductCardData } from '@/types/product';
 
+import { releasedWhere } from './released';
+
 /**
  * Вещи, о которых рассказывает «О художнице» (лист `b49`, задача 33):
  * Guardian Cat — её роспись показана по шагам, а фото вещи стоит в
@@ -14,15 +16,17 @@ export const STORY_SLUGS = {
 } as const;
 
 /**
- * Карточки по адресам, в порядке адресов. Удалённой вещи просто нет в
- * ответе: страница не падает, а блок без вещей скрывается целиком.
+ * Карточки по адресам, в порядке адресов. Удалённой или ещё не вышедшей
+ * вещи (задача 36) просто нет в ответе: страница не падает, а блок без
+ * вещей скрывается целиком.
  */
 export async function findStoryProducts(
     db: Pick<PrismaClient, 'product'>,
-    slugs: readonly string[]
+    slugs: readonly string[],
+    now: Date
 ): Promise<ProductCardData[]> {
     const rows = await db.product.findMany({
-        where: { slug: { in: [...slugs] } },
+        where: { slug: { in: [...slugs] }, ...releasedWhere(now) },
         select: productCardSelect,
     });
     const bySlug = new Map(rows.map(row => [row.slug, row]));

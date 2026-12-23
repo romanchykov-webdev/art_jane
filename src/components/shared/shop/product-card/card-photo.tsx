@@ -3,7 +3,7 @@
 import { ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Image from 'next/image';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 import { Link } from '@/i18n/navigation';
 import { isSideSwipe } from '@/lib/swipe';
@@ -30,6 +30,11 @@ interface Props {
      * владелец ими проверяет, что обе фотографии встали правильно.
      */
     arrows?: 'hover' | 'always';
+    /**
+     * Правый верхний угол фото — только в панели: плашка даты выхода
+     * отложенной вещи (задача 36, `b40`). Бейдж статуса — в левом.
+     */
+    corner?: ReactNode;
 }
 
 const SIZES = '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw';
@@ -54,6 +59,7 @@ export function CardPhoto({
     badge,
     priority,
     arrows = 'hover',
+    corner,
 }: Props) {
     const t = useTranslations('shop.card');
     const [loaded, setLoaded] = useState({ front: false, back: false });
@@ -171,6 +177,8 @@ export function CardPhoto({
                     {badge.text}
                 </span>
             )}
+
+            {corner}
 
             <button
                 type="button"
