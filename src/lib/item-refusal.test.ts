@@ -16,6 +16,9 @@ const CODES: FormRefusal[] = [
     'BAD_PHOTO',
     'NO_CATEGORY',
     'NOT_FOUND',
+    'PAYING',
+    // Черновика уже нет — опубликован или удалён в другой вкладке (задача 37).
+    'GONE',
 ];
 
 function text(key: string): unknown {

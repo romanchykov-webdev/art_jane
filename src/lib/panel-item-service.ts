@@ -51,10 +51,10 @@ export type SoldCode =
     | 'CHECKOUT_STARTING';
 export type DeleteCode = 'NOT_FOUND' | 'IN_ORDER';
 
-type Tx = Prisma.TransactionClient;
+export type Tx = Prisma.TransactionClient;
 
 /** Совпадение уникального поля — гонка за адрес или имя категории. */
-function isUniqueClash(error: unknown): boolean {
+export function isUniqueClash(error: unknown): boolean {
     return (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
@@ -62,7 +62,7 @@ function isUniqueClash(error: unknown): boolean {
 }
 
 /** Повтор при гонке за свободный адрес: два сохранения в одну секунду. */
-async function retryOnClash<T>(run: () => Promise<T>): Promise<T> {
+export async function retryOnClash<T>(run: () => Promise<T>): Promise<T> {
     for (let attempt = 1; ; attempt++) {
         try {
             return await run();
@@ -72,7 +72,7 @@ async function retryOnClash<T>(run: () => Promise<T>): Promise<T> {
     }
 }
 
-async function freeProductSlug(tx: Tx, title: string): Promise<string> {
+export async function freeProductSlug(tx: Tx, title: string): Promise<string> {
     const base = toSlug(title) || 'item';
     const taken = await tx.product.findMany({
         where: { slug: { startsWith: base } },
@@ -90,7 +90,7 @@ async function freeProductSlug(tx: Tx, title: string): Promise<string> {
  * Имя уже есть (без учёта регистра) — берётся та категория, а не
  * вторая с тем же именем. Адрес категории строится из имени сам.
  */
-async function resolveCategory(
+export async function resolveCategory(
     tx: Tx,
     choice: CategoryChoice
 ): Promise<string | null> {
@@ -137,7 +137,7 @@ function fields(data: ParsedItem) {
 }
 
 /** Удаление файлов — после записи и без отказа: файл-сирота не беда. */
-async function quietly(label: string, run: () => Promise<void>) {
+export async function quietly(label: string, run: () => Promise<void>) {
     try {
         await run();
     } catch (error) {
@@ -177,6 +177,10 @@ export async function publishItem(
                     return { ok: false, code: 'NO_CATEGORY' } as const;
 
                 const slug = await freeProductSlug(tx, data.title);
+                // Черновик с этим id (задача 37) — та же работа: форма новой
+                // вещи осталась открытой в другой вкладке. Вещь и черновик
+                // одной работы рядом не живут — черновик уходит.
+                await tx.draft.deleteMany({ where: { id } });
                 await tx.product.create({
                     data: {
                         id,

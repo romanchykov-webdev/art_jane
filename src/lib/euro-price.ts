@@ -25,3 +25,15 @@ export function parseEuros(input: string): EuroParse {
     if (cents > MAX_CENTS) return { ok: false, reason: 'tooBig' };
     return { ok: true, cents };
 }
+
+/**
+ * Центы — строкой в евро, как их ввёл бы владелец: 15000 → «150»,
+ * 15050 → «150,50». Обратное к `parseEuros` — для полей формы.
+ */
+export function centsToEuroInput(cents: number): string {
+    const whole = Math.trunc(cents / 100);
+    const rest = cents % 100;
+    return rest === 0
+        ? String(whole)
+        : `${whole},${String(rest).padStart(2, '0')}`;
+}

@@ -1,16 +1,24 @@
 'use client';
 
 import { Check, Loader2 } from 'lucide-react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 
+import { publishDraftAction, saveDraftAction } from '@/actions/panel-drafts';
 import {
     publishItemAction,
     requestPhotoUpload,
     saveItemAction,
 } from '@/actions/panel-items';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { useRouter } from '@/i18n/navigation';
 import { compressPhoto, isPhotoFile } from '@/lib/compress-photo';
 import { refusalKey } from '@/lib/item-refusal';
@@ -33,6 +41,7 @@ import { romeWallToUtc, utcToRomeWall } from '@/lib/rome-time';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 
+import { useLeaveGuard } from '../leave-guard';
 import { ChoiceList, type ChoiceOption } from './choice-list';
 import { PhotoSlot } from './photo-slot';
 
@@ -41,8 +50,15 @@ export interface FormOptions {
     sizes: { size: string; count: number }[];
 }
 
+/**
+ * `new` — новая вещь, `edit` — правка опубликованной, `draft` — черновик
+ * (задача 37): у новой и черновика рядом с «Опубликовать» — «Сохранить
+ * черновиком», у правки её нет.
+ */
+type Mode = 'new' | 'edit' | 'draft';
+
 interface Props {
-    mode: 'new' | 'edit';
+    mode: Mode;
     itemId: string;
     initial: ItemFormValues;
     options: FormOptions;
@@ -64,6 +80,12 @@ const NEW_KEY = 'new:';
  * Фото уходят в хранилище сразу при выборе: сжатие в браузере, одноразовая
  * ссылка от экшена, загрузка из браузера мимо сервера. В форме остаётся
  * путь файла; на витрину он попадёт с «Опубликовать» / «Сохранить».
+ *
+ * **Черновик** (задача 37, `b41`, `b42`): «Сохранить черновиком» работает
+ * при любой заполненности — проверяется только введённое (цена); у
+ * черновика «Опубликовать» сначала спрашивает «Опубликовать вещь?».
+ * Несохранённое в форме — переход по ссылкам панели и закрытие вкладки
+ * спрашивают «Уйти без сохранения?» (`leave-guard.tsx`).
  */
 export function ItemForm({
     mode,
@@ -91,9 +113,24 @@ export function ItemForm({
         front: false,
         back: false,
     });
-    const [freshCategories, setFreshCategories] = useState<string[]>([]);
-    const [freshSizes, setFreshSizes] = useState<string[]>([]);
+    // Новая категория и свой размер черновика (задача 37) — строками
+    // списка, как только что заведённые: в списках магазина их ещё нет.
+    const [freshCategories, setFreshCategories] = useState<string[]>(() =>
+        initial.category?.kind === 'new' ? [initial.category.name] : []
+    );
+    const [freshSizes, setFreshSizes] = useState<string[]>(() =>
+        initial.size !== '' &&
+        !options.sizes.some(option => option.size === initial.size)
+            ? [initial.size]
+            : []
+    );
     const [pending, startTransition] = useTransition();
+    /** Что сейчас сохранено: отличие от него — несохранённое. */
+    const [saved, setSaved] = useState<ItemFormValues>(initial);
+    const release = useLeaveGuard(!sameValues(values, saved));
+    /** Окно «Опубликовать вещь?» у черновика (`b42`). */
+    const [confirming, setConfirming] = useState(false);
+    const drafts = mode !== 'edit';
     /** Отказ последнего действия — строкой в подвале, не только тостом. */
     const [notice, setNotice] = useState<string | null>(null);
     const blobs = useRef<string[]>([]);
@@ -239,23 +276,44 @@ export function ItemForm({
             ? price.reason
             : undefined);
 
-    const submit = () => {
-        if (missing.length > 0 || busy) return;
+    /** Кнопка заперта или дата выхода не годится — дальше не идём. */
+    const canPublish = () => {
+        if (missing.length > 0 || busy) return false;
         const issue = releaseProblem(values, new Date());
         if (issue) {
             setClock(Date.now());
             setErrors(prev => ({ ...prev, releaseAt: issue }));
+            return false;
+        }
+        return true;
+    };
+
+    const submit = () => {
+        if (!canPublish()) return;
+        // Черновик — сначала окно «Опубликовать вещь?» (`b42`): шаг
+        // необратимый, карточка уйдёт из «Черновиков» в «Вещи».
+        if (mode === 'draft') {
+            setConfirming(true);
             return;
         }
+        publish();
+    };
+
+    const publish = () => {
         setNotice(null);
         startTransition(async () => {
             const result =
                 mode === 'new'
                     ? await publishItemAction(itemId, values)
-                    : await saveItemAction(itemId, values);
+                    : mode === 'draft'
+                      ? await publishDraftAction(itemId, values)
+                      : await saveItemAction(itemId, values);
+            setConfirming(false);
 
             if (result.ok) {
-                if (mode === 'new') {
+                setSaved(values);
+                release();
+                if (mode !== 'edit') {
                     const at =
                         values.publish === 'later'
                             ? romeWallToUtc(values.releaseAt)
@@ -281,25 +339,64 @@ export function ItemForm({
                 }
                 return;
             }
-
-            // Каждый отказ — тостом и строкой под кнопкой; у неверных
-            // полей — ещё и подсказкой у поля. «Идёт оплата» называет время,
-            // до которого покупатель её завершает (по Риму).
-            const message =
-                result.code === 'PAYING'
-                    ? result.until
-                        ? t('refusal.paying', {
-                              time: romeClock(new Date(result.until)),
-                          })
-                        : t('refusal.payingNoTime')
-                    : t(refusalKey(result.code) as Parameters<Translate>[0]);
-            toast.error(message);
-            setNotice(message);
-            if (result.code === 'INVALID' && 'errors' in result) {
-                setErrors(result.errors ?? {});
-                focusFirstError(ids, result.errors ?? {});
-            }
+            refuse(result);
         });
+    };
+
+    /**
+     * «Сохранить черновиком» (п. 5): при любой заполненности. Проверяется
+     * только введённое — неверная цена держит и черновик (сценарий 6).
+     * Из новой вещи — переход на адрес черновика; черновик — сохраняется
+     * на месте.
+     */
+    const saveDraft = () => {
+        if (busy) return;
+        if (priceError) {
+            setErrors(prev => ({ ...prev, price: priceError }));
+            focusFirstError(ids, { price: priceError });
+            return;
+        }
+        setNotice(null);
+        startTransition(async () => {
+            const result = await saveDraftAction(
+                itemId,
+                values,
+                mode === 'new' ? 'new' : 'draft'
+            );
+            if (result.ok) {
+                setSaved(values);
+                release();
+                toast.success(t('toast.draftSaved'), {
+                    description: t('toast.draftSavedText'),
+                });
+                if (mode === 'new') router.replace(`/panel/drafts/${itemId}`);
+                else router.refresh();
+                return;
+            }
+            refuse(result);
+        });
+    };
+
+    /**
+     * Каждый отказ — тостом и строкой под кнопкой; у неверных полей — ещё
+     * и подсказкой у поля. «Идёт оплата» называет время, до которого
+     * покупатель её завершает (по Риму).
+     */
+    const refuse = (result: Refused) => {
+        const message =
+            result.code === 'PAYING'
+                ? result.until
+                    ? t('refusal.paying', {
+                          time: romeClock(new Date(result.until)),
+                      })
+                    : t('refusal.payingNoTime')
+                : t(refusalKey(result.code) as Parameters<Translate>[0]);
+        toast.error(message);
+        setNotice(message);
+        if (result.code === 'INVALID' && 'errors' in result) {
+            setErrors(result.errors ?? {});
+            focusFirstError(ids, result.errors ?? {});
+        }
     };
 
     const field = (name: ItemField) => `${ids}-${name}`;
@@ -540,10 +637,22 @@ export function ItemForm({
                         )}
                         {pending
                             ? t('pending')
-                            : mode === 'new'
-                              ? t('publish')
-                              : t('save')}
+                            : mode === 'edit'
+                              ? t('save')
+                              : t('publish')}
                     </Button>
+                    {drafts && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={saveDraft}
+                            data-testid="save-draft"
+                            className="max-sm:w-full"
+                        >
+                            {t('saveDraft')}
+                        </Button>
+                    )}
                     {notice && (
                         <p
                             role="alert"
@@ -556,7 +665,127 @@ export function ItemForm({
                     <Readiness missing={missing} mode={mode} />
                 </div>
             </fieldset>
+            {mode === 'draft' && (
+                <PublishDraftDialog
+                    open={confirming}
+                    pending={pending}
+                    values={values}
+                    category={
+                        categoryOptions.find(o => o.key === categoryKey)
+                            ?.label ?? ''
+                    }
+                    releaseAt={releaseAt}
+                    onOpenChange={open => !pending && setConfirming(open)}
+                    onConfirm={publish}
+                />
+            )}
         </form>
+    );
+}
+
+/** Поля формы совпадают — сохранять нечего. */
+function sameValues(a: ItemFormValues, b: ItemFormValues): boolean {
+    return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * «Опубликовать вещь?» (`b42`, `.dr-confirm`): публикация черновика —
+ * переход, и шаг стоит показать словами. При «Отложить до даты» вместо
+ * «встанет сверху» — когда вещь выйдет (текст утверждён владельцем
+ * 23 декабря). Съёмки 360° пока нет (задача 39) — в последней строке
+ * только фотографии.
+ */
+function PublishDraftDialog({
+    open,
+    pending,
+    values,
+    category,
+    releaseAt,
+    onOpenChange,
+    onConfirm,
+}: {
+    open: boolean;
+    pending: boolean;
+    values: ItemFormValues;
+    category: string;
+    releaseAt: Date | null;
+    onOpenChange: (open: boolean) => void;
+    onConfirm: () => void;
+}) {
+    const t = useTranslations('panel.form.publishDraft');
+    const format = useFormatter();
+    const locale = useLocale();
+    const price = parseEuros(values.price);
+    const lines = [
+        t('toItems', { category }),
+        releaseAt
+            ? t('later', releaseParts(releaseAt, new Date(), locale))
+            : t('top'),
+        t('leaves'),
+        t('photos'),
+    ];
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent data-testid="publish-draft-dialog">
+                <DialogHeader>
+                    <DialogTitle>{t('title')}</DialogTitle>
+                    <DialogDescription>
+                        {t('lead', {
+                            title: values.title.trim(),
+                            category,
+                            price: price.ok
+                                ? format.number(price.cents / 100, {
+                                      style: 'currency',
+                                      currency: 'EUR',
+                                      minimumFractionDigits: 0,
+                                      maximumFractionDigits: 2,
+                                  })
+                                : '',
+                        })}
+                    </DialogDescription>
+                </DialogHeader>
+                <ul className="flex flex-col gap-2.25">
+                    {lines.map(line => (
+                        <li
+                            key={line}
+                            className="flex items-start gap-2.5 text-[13px] leading-[1.55] text-t-2"
+                        >
+                            <Check
+                                aria-hidden="true"
+                                className="mt-0.5 size-3.5 flex-none text-ok"
+                                strokeWidth={2.6}
+                            />
+                            <span>{line}</span>
+                        </li>
+                    ))}
+                </ul>
+                <div className="mt-1.5 flex flex-wrap gap-2.5">
+                    <Button
+                        disabled={pending}
+                        onClick={onConfirm}
+                        data-testid="publish-draft-confirm"
+                        className="max-sm:w-full"
+                    >
+                        {pending && (
+                            <Loader2
+                                aria-hidden="true"
+                                className="animate-spin"
+                            />
+                        )}
+                        {t('confirm')}
+                    </Button>
+                    <Button
+                        variant="outline"
+                        disabled={pending}
+                        onClick={() => onOpenChange(false)}
+                        className="max-sm:w-full"
+                    >
+                        {t('cancel')}
+                    </Button>
+                </div>
+            </DialogContent>
+        </Dialog>
     );
 }
 
@@ -616,13 +845,10 @@ function Field({
  * Список готовности в подвале (`.fm-check`, `.fm-miss`): строка «Не
  * хватает…» и шесть строк в две колонки, ниже 1024 — в одну.
  */
-function Readiness({
-    missing,
-    mode,
-}: {
-    missing: ReadinessKey[];
-    mode: 'new' | 'edit';
-}) {
+function Readiness({ missing, mode }: { missing: ReadinessKey[]; mode: Mode }) {
+    // У новой вещи и черновика рядом — «Сохранить черновиком» (`b41`):
+    // строка напоминает, что черновиком сохранится и неполная.
+    const drafts = mode !== 'edit';
     const t = useTranslations('panel.form');
     const b = (chunks: React.ReactNode) => (
         <b className="font-semibold text-acc-text">{chunks}</b>
@@ -639,15 +865,15 @@ function Readiness({
                 )}
             >
                 {missing.length === 0
-                    ? mode === 'new'
+                    ? drafts
                         ? t('ready')
                         : t('readyEdit')
                     : missing.length === 1
-                      ? t.rich('missingOne', {
+                      ? t.rich(drafts ? 'missingOneDraft' : 'missingOne', {
                             item: t(`missingGenitive.${missing[0]}`),
                             b,
                         })
-                      : t.rich('missingMany', {
+                      : t.rich(drafts ? 'missingManyDraft' : 'missingMany', {
                             items: missing
                                 .map(key => t(`missingList.${key}`))
                                 .join(', '),
@@ -688,6 +914,17 @@ function Readiness({
                         </li>
                     );
                 })}
+                {drafts && (
+                    <li
+                        data-testid="readiness-draft"
+                        className="flex items-center justify-between gap-3 border-b border-well-line py-2.25 text-[13.5px] text-t-2"
+                    >
+                        <span>{t('readiness.draft')}</span>
+                        <span className="text-[12.5px] font-semibold text-ok">
+                            {t('readiness.draftAny')}
+                        </span>
+                    </li>
+                )}
             </ul>
         </>
     );
@@ -711,6 +948,15 @@ function focusFirstError(prefix: string, errors: ItemErrors) {
 
 type Translate = ReturnType<typeof useTranslations<'panel.form'>>;
 
+/** Отказ любого экшена формы: вещь, правка, черновик. */
+type Refused = Extract<
+    | Awaited<ReturnType<typeof publishItemAction>>
+    | Awaited<ReturnType<typeof saveItemAction>>
+    | Awaited<ReturnType<typeof saveDraftAction>>
+    | Awaited<ReturnType<typeof publishDraftAction>>,
+    { ok: false }
+>;
+
 /** «14:38» по Риму — срок оплаты в отказе «идёт оплата». */
 function romeClock(date: Date): string {
     return new Intl.DateTimeFormat('ru', {
@@ -726,7 +972,8 @@ function romeClock(date: Date): string {
  * шагов формы): «Опубликовать сразу» и «Отложить до даты», поле даты и
  * времени выхода оживает при «отложить». Время — римское при любом поясе
  * браузера: значение поля читается как время Рима (`rome-time.ts`).
- * Пункта «Оставить черновиком» нет — задача 37.
+ * Пункта «Оставить черновиком» нет (решение владельца 23 декабря,
+ * задача 37): это дубль кнопки «Сохранить черновиком» в подвале.
  */
 function Publication({
     ids,

@@ -1,8 +1,18 @@
+import type {
+    PublishDraftActionResult,
+    SaveDraftActionResult,
+} from '@/actions/panel-drafts';
 import type { PublishResult, SaveResult } from '@/actions/panel-items';
 
-/** Коды отказа «Опубликовать» и «Сохранить». */
+/**
+ * Коды отказа «Опубликовать», «Сохранить» и «Сохранить черновиком»
+ * (задача 37).
+ */
 export type FormRefusal = Extract<
-    PublishResult | SaveResult,
+    | PublishResult
+    | SaveResult
+    | SaveDraftActionResult
+    | PublishDraftActionResult,
     { ok: false }
 >['code'];
 
@@ -21,6 +31,8 @@ const KEYS: Record<FormRefusal, string> = {
     NOT_FOUND: 'refusal.notFound',
     // Со временем — форма подставляет `{time}` сама (`item-form.tsx`).
     PAYING: 'refusal.paying',
+    // Черновик опубликовали или удалили в другой вкладке (задача 37).
+    GONE: 'refusal.gone',
 };
 
 export function refusalKey(code: FormRefusal): string {

@@ -11,6 +11,7 @@ import { ItemPage } from '@/components/panel/item-form/item-page';
 import { getPathname } from '@/i18n/navigation';
 import { routing } from '@/i18n/routing';
 import { requireAdmin, viewerIsAdmin } from '@/lib/admin';
+import { centsToEuroInput } from '@/lib/euro-price';
 import { isItemId } from '@/lib/item-photos';
 import {
     loadFormOptions,
@@ -99,7 +100,7 @@ export default async function EditItemPage({ params }: Props) {
                     title: item.title,
                     category: { kind: 'existing', id: item.categoryId },
                     size: item.size,
-                    price: euros(item.price),
+                    price: centsToEuroInput(item.price),
                     materials: item.materials ?? '',
                     description: item.description,
                     publish: released ? 'now' : 'later',
@@ -109,15 +110,6 @@ export default async function EditItemPage({ params }: Props) {
             />
         </ItemPage>
     );
-}
-
-/** Центы — строкой в евро, как их ввёл бы владелец: 15000 → «150», 15050 → «150,50». */
-function euros(cents: number): string {
-    const whole = Math.trunc(cents / 100);
-    const rest = cents % 100;
-    return rest === 0
-        ? String(whole)
-        : `${whole},${String(rest).padStart(2, '0')}`;
 }
 
 /**

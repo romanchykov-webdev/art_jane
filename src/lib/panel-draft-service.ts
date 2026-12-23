@@ -1,0 +1,399 @@
+import type { PrismaClient } from '@/generated/prisma';
+
+import { isOwnPhotoPath, itemFolder } from './item-photos';
+import type { DraftCard, ParsedDraft } from './panel-drafts';
+import type { ParsedItem } from './panel-item-form';
+import {
+    freeProductSlug,
+    isUniqueClash,
+    quietly,
+    resolveCategory,
+    retryOnClash,
+    type ItemStorage,
+    type Tx,
+} from './panel-item-service';
+
+/**
+ * Черновики — запись (задача 37, лист `b42`). Без экрана и без замка:
+ * замок, разбор аргументов и обновление панели — в экшенах
+ * (`src/actions/panel-drafts.ts`). Хранилище приходит снаружи — тесты
+ * подставляют заглушку, которая записывает удаления.
+ */
+
+type Fail<C extends string> = { ok: false; code: C };
+
+/**
+ * - `EXISTS` — вещь с этим id уже опубликована: черновиком её не вернуть
+ *   (решение владельца 23 декабря, задача 36);
+ * - `GONE` — черновика уже нет: его опубликовали или удалили в другой
+ *   вкладке;
+ * - `BAD_PHOTO` — фото не из папки этого черновика;
+ * - `NO_CATEGORY` — выбранной категории больше нет.
+ */
+export type SaveDraftCode = 'EXISTS' | 'GONE' | 'BAD_PHOTO' | 'NO_CATEGORY';
+export type SaveDraftResult = { ok: true } | Fail<SaveDraftCode>;
+export type PublishDraftCode = 'GONE' | 'BAD_PHOTO' | 'NO_CATEGORY';
+export type PublishDraftResult =
+    | { ok: true; slug: string }
+    | Fail<PublishDraftCode>;
+export type DeleteDraftResult = { ok: true } | Fail<'GONE'>;
+
+/** Откуда сохраняют: форма новой вещи или форма черновика. */
+export type DraftSaveMode = 'new' | 'draft';
+
+/**
+ * Фото черновика (п. 5: «фото только из папки этого черновика»): прежний
+ * адрес — если он из папки этого черновика; только что загруженный
+ * файл — если путь из неё же. Пусто — пусто. Иначе `undefined`: отказ.
+ */
+function draftPhoto(
+    storage: ItemStorage,
+    id: string,
+    value: string | null,
+    was: string | null
+): string | null | undefined {
+    if (value === null) return null;
+    if (value === was || value.startsWith('http')) {
+        const path = storage.pathOf(value);
+        return path !== null && isOwnPhotoPath(id, path) ? value : undefined;
+    }
+    return isOwnPhotoPath(id, value) ? storage.publicUrl(value) : undefined;
+}
+
+/**
+ * Свои фото, которые запись перестала держать: заменённые или убранные.
+ * Удаляются после записи и без отказа — файл-сирота не беда.
+ */
+function droppedPhotos(
+    storage: ItemStorage,
+    id: string,
+    before: (string | null)[],
+    after: (string | null)[]
+): string[] {
+    return before
+        .filter((url): url is string => url !== null && !after.includes(url))
+        .map(url => storage.pathOf(url))
+        .filter((path): path is string => path !== null)
+        .filter(path => isOwnPhotoPath(id, path));
+}
+
+/**
+ * Категория черновика: из нынешних — связью; новая — именем, сама
+ * категория заводится при публикации (решение владельца 23 декабря), если
+ * только такое имя уже не есть (без учёта регистра) — тогда связь с ней.
+ */
+async function draftCategory(
+    tx: Tx,
+    choice: ParsedDraft['category']
+): Promise<
+    { categoryId: string | null; categoryName: string | null } | 'missing'
+> {
+    if (!choice) return { categoryId: null, categoryName: null };
+    if (choice.kind === 'existing') {
+        const found = await tx.category.findUnique({
+            where: { id: choice.id },
+            select: { id: true },
+        });
+        return found ? { categoryId: found.id, categoryName: null } : 'missing';
+    }
+    const same = await tx.category.findFirst({
+        where: { name: { equals: choice.name, mode: 'insensitive' } },
+        select: { id: true },
+    });
+    return same
+        ? { categoryId: same.id, categoryName: null }
+        : { categoryId: null, categoryName: choice.name };
+}
+
+/**
+ * «Сохранить черновиком» (п. 5, сценарии 1 и 6). Из формы новой вещи —
+ * черновик заводится с id формы (папка фото не переезжает); повторное
+ * нажатие обновляет тот же. Из формы черновика — только если он ещё есть:
+ * опубликованный или удалённый в другой вкладке не воскресает.
+ *
+ * Запись — под блокировкой строки черновика: два сохранения подряд не
+ * перепутают, какие фото удалять.
+ */
+export async function saveDraft(
+    db: PrismaClient,
+    storage: ItemStorage,
+    id: string,
+    data: ParsedDraft,
+    mode: DraftSaveMode
+): Promise<SaveDraftResult> {
+    const result = await db
+        .$transaction(
+            async (
+                tx
+            ): Promise<
+                Fail<SaveDraftCode> | { ok: true; dropped: string[] }
+            > => {
+                const published = await tx.product.findUnique({
+                    where: { id },
+                    select: { id: true },
+                });
+                if (published) {
+                    return {
+                        ok: false,
+                        code: mode === 'new' ? 'EXISTS' : 'GONE',
+                    };
+                }
+
+                const locked = await tx.$queryRaw<
+                    {
+                        thumbnailFront: string | null;
+                        thumbnailBack: string | null;
+                    }[]
+                >`
+                SELECT "thumbnailFront", "thumbnailBack" FROM "Draft"
+                WHERE id = ${id} FOR UPDATE
+            `;
+                const current = locked[0] ?? null;
+                if (!current && mode === 'draft')
+                    return { ok: false, code: 'GONE' };
+
+                const front = draftPhoto(
+                    storage,
+                    id,
+                    data.front,
+                    current?.thumbnailFront ?? null
+                );
+                const back = draftPhoto(
+                    storage,
+                    id,
+                    data.back,
+                    current?.thumbnailBack ?? null
+                );
+                if (front === undefined || back === undefined) {
+                    return { ok: false, code: 'BAD_PHOTO' };
+                }
+
+                const category = await draftCategory(tx, data.category);
+                if (category === 'missing') {
+                    return { ok: false, code: 'NO_CATEGORY' };
+                }
+
+                const fields = {
+                    title: data.title,
+                    description: data.description,
+                    price: data.price,
+                    size: data.size,
+                    materials: data.materials,
+                    ...category,
+                    thumbnailFront: front,
+                    thumbnailBack: back,
+                };
+                if (current) {
+                    await tx.draft.update({ where: { id }, data: fields });
+                } else {
+                    await tx.draft.create({ data: { id, ...fields } });
+                }
+
+                return {
+                    ok: true,
+                    dropped: current
+                        ? droppedPhotos(
+                              storage,
+                              id,
+                              [current.thumbnailFront, current.thumbnailBack],
+                              [front, back]
+                          )
+                        : [],
+                };
+            }
+        )
+        .catch(error => {
+            // Тот же id завели параллельно (двойное нажатие в форме новой
+            // вещи) — черновик уже есть, это и было нужно.
+            if (isUniqueClash(error)) return { ok: true as const, dropped: [] };
+            throw error;
+        });
+
+    if (!result.ok) return result;
+    if (result.dropped.length > 0) {
+        await quietly(`фото черновика ${id}`, () =>
+            storage.remove(result.dropped)
+        );
+    }
+    return { ok: true };
+}
+
+/**
+ * Публикация черновика (п. 6, сценарии 3–5) — переход: в одной
+ * транзакции черновик читается под блокировкой, создаётся вещь с тем же
+ * `id`, адресом из названия и датой выхода, черновик удаляется.
+ *
+ * Публикуется то, что сейчас в форме (`data`, уже проверено той же
+ * схемой, что у формы новой вещи), — в том числе не сохранённое
+ * черновиком. Фото — прежние адреса черновика или только что
+ * загруженные файлы его папки; заменённые удаляются после записи.
+ *
+ * Вторая вкладка или повторный вызов ждёт блокировку, а после неё
+ * черновика уже нет — `GONE`, вторая вещь не создаётся.
+ */
+export async function publishDraft(
+    db: PrismaClient,
+    storage: ItemStorage,
+    id: string,
+    data: ParsedItem,
+    now: Date = new Date()
+): Promise<PublishDraftResult> {
+    let result:
+        | Fail<PublishDraftCode>
+        | { ok: true; slug: string; dropped: string[] };
+    try {
+        result = await retryOnClash(() =>
+            db.$transaction(async tx => {
+                const locked = await tx.$queryRaw<
+                    {
+                        thumbnailFront: string | null;
+                        thumbnailBack: string | null;
+                    }[]
+                >`
+                    SELECT "thumbnailFront", "thumbnailBack" FROM "Draft"
+                    WHERE id = ${id} FOR UPDATE
+                `;
+                const current = locked[0];
+                if (!current) return { ok: false, code: 'GONE' } as const;
+
+                const front = draftPhoto(
+                    storage,
+                    id,
+                    data.front,
+                    current.thumbnailFront
+                );
+                const back = draftPhoto(
+                    storage,
+                    id,
+                    data.back,
+                    current.thumbnailBack
+                );
+                if (!front || !back) {
+                    return { ok: false, code: 'BAD_PHOTO' } as const;
+                }
+
+                const categoryId = await resolveCategory(tx, data.category);
+                if (!categoryId) {
+                    return { ok: false, code: 'NO_CATEGORY' } as const;
+                }
+
+                const slug = await freeProductSlug(tx, data.title);
+                await tx.product.create({
+                    data: {
+                        id,
+                        slug,
+                        title: data.title,
+                        description: data.description,
+                        price: data.price,
+                        size: data.size,
+                        materials: data.materials,
+                        categoryId,
+                        thumbnailFront: front,
+                        thumbnailBack: back,
+                        sequenceFolder: '',
+                        sequenceFrameCount: 0,
+                        publishedAt: data.publishedAt ?? now,
+                    },
+                });
+                await tx.draft.delete({ where: { id } });
+
+                return {
+                    ok: true,
+                    slug,
+                    dropped: droppedPhotos(
+                        storage,
+                        id,
+                        [current.thumbnailFront, current.thumbnailBack],
+                        [front, back]
+                    ),
+                } as const;
+            })
+        );
+    } catch (error) {
+        // Вещь с этим id успели создать в ту же секунду — черновика уже нет.
+        if (isUniqueClash(error)) return { ok: false, code: 'GONE' };
+        throw error;
+    }
+
+    if (!result.ok) return result;
+    const { dropped, slug } = result;
+    if (dropped.length > 0) {
+        await quietly(`фото черновика ${id}`, () => storage.remove(dropped));
+    }
+    return { ok: true, slug };
+}
+
+/**
+ * «Удалить черновик» (п. 7, сценарий 7): удаляется всегда — его не держит
+ * ни чек, ни чужая корзина.
+ *
+ * **Порядок — сначала запись, потом файлы.** Запись удаляется одним
+ * запросом: черновик либо есть целиком, либо его нет. Папка `shop/<id>/`
+ * чистится после и без отказа: если хранилище упало, файлы остаются
+ * сиротами (уборка — чек-лист запуска), но полуживого черновика без фото
+ * в разделе нет. Обратный порядок при сбое базы оставил бы именно его.
+ *
+ * Черновика уже нет (опубликован, удалён) — `GONE`, и папку не трогаем:
+ * у опубликованной вещи в ней лежат фото витрины.
+ */
+export async function deleteDraft(
+    db: PrismaClient,
+    storage: ItemStorage,
+    id: string
+): Promise<DeleteDraftResult> {
+    const { count } = await db.draft.deleteMany({ where: { id } });
+    if (count === 0) return { ok: false, code: 'GONE' };
+
+    await quietly(`папка черновика ${id}`, () =>
+        storage.removeFolder(itemFolder(id))
+    );
+    return { ok: true };
+}
+
+/** Раздел «Черновики» (`b42`): все, новые сверху, без сортировки. */
+export async function loadDrafts(db: PrismaClient): Promise<DraftCard[]> {
+    const rows = await db.draft.findMany({
+        orderBy: { createdAt: 'desc' },
+        select: {
+            id: true,
+            title: true,
+            description: true,
+            price: true,
+            size: true,
+            categoryName: true,
+            category: { select: { name: true } },
+            thumbnailFront: true,
+            thumbnailBack: true,
+            createdAt: true,
+        },
+    });
+    return rows.map(({ category, categoryName, ...row }) => ({
+        ...row,
+        categoryName: category?.name ?? categoryName,
+    }));
+}
+
+/** Черновик для формы; `null` — его нет (опубликован, удалён, чужой id). */
+export async function loadDraftForEdit(db: PrismaClient, id: string) {
+    return db.draft.findUnique({
+        where: { id },
+        select: {
+            id: true,
+            title: true,
+            description: true,
+            price: true,
+            size: true,
+            materials: true,
+            categoryId: true,
+            categoryName: true,
+            thumbnailFront: true,
+            thumbnailBack: true,
+            updatedAt: true,
+        },
+    });
+}
+
+/** Число в шапке панели: «Черновики N» (`b43`). */
+export function countDrafts(db: PrismaClient): Promise<number> {
+    return db.draft.count();
+}

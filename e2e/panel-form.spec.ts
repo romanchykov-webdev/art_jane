@@ -499,7 +499,7 @@ test.describe('владелец', () => {
         await expect(add).toBeInViewport();
         await page.keyboard.press('Escape');
         await expect(summary).toHaveText(
-            'Не хватает: фотография лица, цена, фотография спины, описание, название, категория и размер.'
+            'Не хватает: фотография лица, цена, фотография спины, описание, название, категория и размер. Черновиком сохранится и так.'
         );
 
         await page.getByLabel('Название', { exact: true }).fill(titles.created);
@@ -514,7 +514,7 @@ test.describe('владелец', () => {
         await chooseFromList(page, 'Размер', /^M \(Unisex\)/);
 
         await expect(summary).toHaveText(
-            'Не хватает: фотография лица, фотография спины.'
+            'Не хватает: фотография лица, фотография спины. Черновиком сохранится и так.'
         );
         await expect(publish).toBeDisabled();
         const back = page
@@ -527,7 +527,7 @@ test.describe('владелец', () => {
         folders.add(`shop/${await form(page).getAttribute('data-item-id')}`);
         await upload(page, 'Лицо', photo('front.png', [200, 120, 40]));
         await expect(summary).toHaveText(
-            'Не хватает одного: фотографии спины.'
+            'Не хватает одного: фотографии спины. Черновиком сохранится и так.'
         );
         await expect(publish).toBeDisabled();
     });
