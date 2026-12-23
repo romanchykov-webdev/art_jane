@@ -9,7 +9,9 @@ import { STRIPE_SESSION_MINUTES } from '@/lib/order-status';
 import { releaseOrder } from '@/lib/orders';
 import { getSafeErrorData } from '@/lib/safe-error';
 import { prisma } from '@/lib/prisma';
+import { releasedWhere } from '@/lib/released';
 import { stripe } from '@/lib/stripe';
+import { hiddenProductIds } from '@/lib/storefront-queries';
 import {
     customerInfoSchema,
     type CustomerInfo,
@@ -108,8 +110,26 @@ export async function createCheckoutSession(
         }
 
         try {
+            // Вещь с датой выхода в будущем (задача 36) для покупателя не
+            // существует: её нет в корзине, которую он видит, и в заказ она
+            // не идёт. Прислали её id напрямую — отказ, как у недоступной.
+            const now = new Date();
+            const hidden = await hiddenProductIds(
+                prisma,
+                expectedProductIds,
+                now
+            );
+            if (hidden.length > 0) {
+                revalidatePath(CHECKOUT_ROUTE, 'page');
+                return {
+                    ok: false,
+                    code: 'PRODUCT_UNAVAILABLE',
+                    message: 'Один из товаров больше не доступен',
+                };
+            }
+
             const cartItems = await prisma.cartItem.findMany({
-                where: { userId },
+                where: { userId, product: releasedWhere(now) },
                 select: { productId: true },
             });
             const serverProductIds = cartItems.map(item => item.productId);
@@ -156,6 +176,11 @@ export async function createCheckoutSession(
             try {
                 transactionResult = await prisma.$transaction(
                     async tx => {
+                        // Под блокировкой — только вышедшие (задача 36): вещь
+                        // могли отложить, пока покупатель заполнял форму, и
+                        // тогда её строки здесь нет — «больше не существует».
+                        // Панель переносит дату под той же блокировкой и не
+                        // переносит, пока по вещи идёт оплата.
                         const lockedProducts = await tx.$queryRaw<
                             {
                                 id: string;
@@ -167,6 +192,7 @@ export async function createCheckoutSession(
                             SELECT id, status, price, title
                             FROM "Product"
                             WHERE id = ANY(${serverProductIds}::text[])
+                              AND "publishedAt" <= ${now}
                             ORDER BY id
                             FOR UPDATE
                         `;

@@ -1,9 +1,8 @@
 import { HeroSequence } from '@/components/shared/hero-sequence';
 import { CategorySection } from '@/components/shared/shop/category-section';
 import { StickyNav } from '@/components/shared/shop/sticky-nav';
-import { SECTION_PREVIEW } from '@/lib/home-section';
 import { prisma } from '@/lib/prisma';
-import { productCardSelect } from '@/lib/product-card-select';
+import { loadHomeCategories } from '@/lib/storefront-queries';
 import { StorageFolder } from '@/lib/supabase-paths';
 import { getTranslations } from 'next-intl/server';
 
@@ -12,25 +11,9 @@ export const dynamic = 'force-dynamic';
 export default async function Home() {
     // 1. ОПТИМИЗАЦИЯ: Выполняем запросы параллельно через Promise.all
     const [categoriesWithProducts, settings] = await Promise.all([
-        // Запрос 1: Категории и товары
-        prisma.category.findMany({
-            orderBy: { name: 'asc' },
-            select: {
-                id: true,
-                name: true,
-                slug: true,
-                _count: {
-                    select: {
-                        products: true,
-                    },
-                },
-                products: {
-                    orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
-                    take: SECTION_PREVIEW,
-                    select: productCardSelect,
-                },
-            },
-        }),
+        // Запрос 1: категории и вышедшие вещи (задача 36): отложенной нет
+        // ни в секции, ни в счётчике; новое сверху — по дате выхода.
+        loadHomeCategories(prisma, new Date()),
         // Запрос 2: Глобальные настройки витрины
         prisma.siteSettings
             .findUnique({

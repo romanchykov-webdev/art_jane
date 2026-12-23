@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { parseEuros } from './euro-price';
+import { romeWallToUtc } from './rome-time';
 
 /**
  * Форма вещи панели (задача 35, лист `b41`): поля, список готовности и
@@ -29,6 +30,13 @@ export interface ItemFormValues {
     price: string;
     materials: string;
     description: string;
+    /**
+     * Шаг «Публикация» (задача 36, `b41`): «Опубликовать сразу» или
+     * «Отложить до даты». Черновика здесь нет — задача 37.
+     */
+    publish: 'now' | 'later';
+    /** Дата и время выхода по Риму, как в поле: `2026-10-12T10:00`. */
+    releaseAt: string;
 }
 
 export type ItemField = keyof ItemFormValues;
@@ -55,6 +63,11 @@ export interface ParsedItem {
     price: number;
     materials: string | null;
     description: string;
+    /**
+     * Дата выхода, UTC. `null` — «Опубликовать сразу»: сервис ставит
+     * «сейчас» новой вещи и отложенной, а у вышедшей дату не трогает.
+     */
+    publishedAt: Date | null;
 }
 
 export type ItemErrorCode =
@@ -62,7 +75,8 @@ export type ItemErrorCode =
     | 'tooLong'
     | 'format'
     | 'notPositive'
-    | 'tooBig';
+    | 'tooBig'
+    | 'past';
 export type ItemErrors = Partial<Record<ItemField, ItemErrorCode>>;
 
 /** Пределы длины — с запасом над самыми длинными значениями сида. */
@@ -84,6 +98,8 @@ export function emptyItemForm(): ItemFormValues {
         price: '',
         materials: '',
         description: '',
+        publish: 'now',
+        releaseAt: '',
     };
 }
 
@@ -115,6 +131,23 @@ export function missingFields(values: ItemFormValues): ReadinessKey[] {
     return READINESS.filter(key => !done[key]);
 }
 
+/**
+ * Что не так с датой выхода (задача 36, п. 5): при «отложить» — пустое
+ * или кривое поле (`required`) и время, которое уже наступило (`past`).
+ * Форма по этому запирает кнопку и пишет строку под полем; сервер
+ * проверяет так же. В список готовности дата не входит: на `b41` такой
+ * строки нет.
+ */
+export function releaseProblem(
+    values: Pick<ItemFormValues, 'publish' | 'releaseAt'>,
+    now: Date
+): 'required' | 'past' | null {
+    if (values.publish !== 'later') return null;
+    const at = romeWallToUtc(values.releaseAt.trim());
+    if (!at) return 'required';
+    return at.getTime() <= now.getTime() ? 'past' : null;
+}
+
 const shape = z.object({
     front: z.string().nullable(),
     back: z.string().nullable(),
@@ -129,6 +162,8 @@ const shape = z.object({
     price: z.string(),
     materials: z.string(),
     description: z.string(),
+    publish: z.enum(['now', 'later']).default('now'),
+    releaseAt: z.string().default(''),
 });
 
 function text(
@@ -148,7 +183,8 @@ function text(
  * тексты в словаре (`panel.form.errors`).
  */
 export function parseItemInput(
-    input: unknown
+    input: unknown,
+    now: Date = new Date()
 ): { ok: true; data: ParsedItem } | { ok: false; errors: ItemErrors } {
     const parsed = shape.safeParse(input);
     if (!parsed.success) return { ok: false, errors: {} };
@@ -189,6 +225,13 @@ export function parseItemInput(
     const description = text(values.description, ITEM_LIMITS.description, true);
     if (description.error) errors.description = description.error;
 
+    const release = releaseProblem(values, now);
+    if (release) errors.releaseAt = release;
+    const publishedAt =
+        values.publish === 'later'
+            ? romeWallToUtc(values.releaseAt.trim())
+            : null;
+
     if (Object.keys(errors).length > 0 || !category || !price.ok) {
         return { ok: false, errors };
     }
@@ -204,6 +247,7 @@ export function parseItemInput(
             price: price.cents,
             materials: materials.value || null,
             description: description.value,
+            publishedAt,
         },
     };
 }

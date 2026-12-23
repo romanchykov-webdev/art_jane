@@ -20,6 +20,7 @@ import {
     setItemSold,
     updateItem,
     type DeleteCode,
+    type PayingRefusal,
     type PublishCode,
     type SoldCode,
     type UpdateCode,
@@ -53,7 +54,8 @@ export type SaveResult =
     | { ok: true; slug: string }
     | Refusal
     | Invalid
-    | { ok: false; code: UpdateCode };
+    | { ok: false; code: UpdateCode }
+    | PayingRefusal;
 export type SoldResult =
     | { ok: true; slug: string }
     | Refusal
@@ -100,14 +102,19 @@ export async function requestPhotoUpload(
     }
 }
 
-/** «Опубликовать» — новая вещь сразу на витрину (сценарий 1). */
+/**
+ * «Опубликовать» — новая вещь на витрину сразу или с датой выхода
+ * (сценарий 1; задача 36). Дата — римская, проверяется здесь: прошедшая —
+ * `INVALID` у поля.
+ */
 export async function publishItemAction(
     itemId: string,
     input: unknown
 ): Promise<PublishResult> {
     if (!(await viewerIsAdmin())) return FORBIDDEN;
     if (!isItemId(itemId)) return INVALID;
-    const parsed = parseItemInput(input);
+    const now = new Date();
+    const parsed = parseItemInput(input, now);
     if (!parsed.ok) return { ...INVALID, errors: parsed.errors };
 
     try {
@@ -115,7 +122,8 @@ export async function publishItemAction(
             prisma,
             itemStorage(),
             itemId,
-            parsed.data
+            parsed.data,
+            now
         );
         if (result.ok) refreshStorefront();
         return result;
@@ -124,14 +132,18 @@ export async function publishItemAction(
     }
 }
 
-/** «Сохранить» — правка вещи (сценарии 4 и 5). */
+/**
+ * «Сохранить» — правка вещи (сценарии 4 и 5), в том числе даты выхода
+ * (задача 36): пока вещь оплачивают, перенос в будущее — `PAYING`.
+ */
 export async function saveItemAction(
     itemId: string,
     input: unknown
 ): Promise<SaveResult> {
     if (!(await viewerIsAdmin())) return FORBIDDEN;
     if (!isItemId(itemId)) return INVALID;
-    const parsed = parseItemInput(input);
+    const now = new Date();
+    const parsed = parseItemInput(input, now);
     if (!parsed.ok) return { ...INVALID, errors: parsed.errors };
 
     try {
@@ -139,7 +151,8 @@ export async function saveItemAction(
             prisma,
             itemStorage(),
             itemId,
-            parsed.data
+            parsed.data,
+            now
         );
         if (result.ok) refreshStorefront();
         return result;

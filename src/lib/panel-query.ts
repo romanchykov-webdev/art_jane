@@ -30,6 +30,7 @@ export async function loadPanelItems(
                 size: true,
                 categoryId: true,
                 createdAt: true,
+                publishedAt: true,
                 sequenceFolder: true,
                 _count: { select: { favorites: true, cartItems: true } },
             },

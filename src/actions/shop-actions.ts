@@ -2,8 +2,8 @@
 
 import { auth } from '@/lib/auth';
 import { getGuestId, getOrCreateGuestId } from '@/lib/guest';
-import { mapToStoreProduct } from '@/lib/mappers';
 import { prisma } from '@/lib/prisma';
+import { isProductReleased, loadShopLists } from '@/lib/storefront-queries';
 import { StoreProduct } from '@/types/product';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
@@ -53,14 +53,26 @@ export async function toggleFavoriteAction(
             ? { productId_userId: { productId, userId } }
             : { productId_guestId: { productId, guestId: guestId! } };
 
-        const existing = await prisma.favorite.findUnique({
-            where: uniqueWhere,
-        });
+        // Вышла ли вещь — тем же заходом, что и чтение записи: лишний
+        // последовательный запрос удлинил бы экшен, а покупатель может
+        // уйти со страницы, не дождавшись его.
+        const [existing, released] = await Promise.all([
+            prisma.favorite.findUnique({ where: uniqueWhere }),
+            isProductReleased(prisma, productId, new Date()),
+        ]);
         let operation: 'create' | 'delete' | 'none' = 'none';
 
         if (intent === 'remove') operation = existing ? 'delete' : 'none';
         else if (intent === 'add') operation = !existing ? 'create' : 'none';
         else operation = existing ? 'delete' : 'create';
+
+        // Ещё не вышедшая вещь (задача 36) для покупателя не существует:
+        // переключить её нельзя — ни добавить, ни снять старую запись
+        // нажатием «в избранное» на устаревшей странице (запись должна
+        // вернуться с выходом). Явное «убрать» — можно.
+        if (operation !== 'none' && intent !== 'remove' && !released) {
+            return { success: false, error: 'NOT_AVAILABLE' };
+        }
 
         if (operation === 'delete') {
             const deleteWhere = userId
@@ -119,14 +131,23 @@ export async function toggleCartAction(
             ? { productId_userId: { productId, userId } }
             : { productId_guestId: { productId, guestId: guestId! } };
 
-        const existing = await prisma.cartItem.findUnique({
-            where: uniqueWhere,
-        });
+        // Вышла ли вещь — тем же заходом, что и чтение записи: лишний
+        // последовательный запрос удлинил бы экшен, а покупатель может
+        // уйти со страницы, не дождавшись его.
+        const [existing, released] = await Promise.all([
+            prisma.cartItem.findUnique({ where: uniqueWhere }),
+            isProductReleased(prisma, productId, new Date()),
+        ]);
         let operation: 'create' | 'delete' | 'none' = 'none';
 
         if (intent === 'remove') operation = existing ? 'delete' : 'none';
         else if (intent === 'add') operation = !existing ? 'create' : 'none';
         else operation = existing ? 'delete' : 'create';
+
+        // Как у избранного: невышедшую вещь не переключить (задача 36).
+        if (operation !== 'none' && intent !== 'remove' && !released) {
+            return { success: false, error: 'NOT_AVAILABLE' };
+        }
 
         if (operation === 'delete') {
             const deleteWhere = userId
@@ -188,25 +209,13 @@ export async function getShopState(): Promise<{
         const guestId = userId ? null : await getGuestId();
         if (!userId && !guestId) return { cart: [], favorites: [] };
 
-        const whereClause = userId ? { userId } : { guestId: guestId! };
-
-        const [cartData, favoritesData] = await Promise.all([
-            prisma.cartItem.findMany({
-                where: whereClause,
-                include: { product: true },
-                orderBy: { createdAt: 'asc' },
-            }),
-            prisma.favorite.findMany({
-                where: whereClause,
-                include: { product: true },
-                orderBy: { createdAt: 'desc' },
-            }),
-        ]);
-
-        return {
-            cart: cartData.map(mapToStoreProduct),
-            favorites: favoritesData.map(mapToStoreProduct),
-        };
+        // Только вышедшие (задача 36); записи невышедших остаются и
+        // вернутся с выходом вещи.
+        return await loadShopLists(
+            prisma,
+            userId ? { userId } : { guestId: guestId! },
+            new Date()
+        );
     } catch (error: unknown) {
         if (isNextDynamicError(error)) {
             if (

@@ -3,8 +3,8 @@
 import { auth } from '@/lib/auth';
 import { clearGuestId, getGuestId } from '@/lib/guest';
 import type { SyncFailure } from '@/lib/guest-sync';
-import { mapToStoreProduct } from '@/lib/mappers';
 import { prisma } from '@/lib/prisma';
+import { loadShopLists } from '@/lib/storefront-queries';
 import { StoreProduct } from '@/types/product';
 import { headers } from 'next/headers';
 
@@ -130,26 +130,11 @@ export async function syncGuestDataToUser(): Promise<SyncResult> {
         await clearGuestId();
 
         // 5. КОНТРОЛЬНОЕ ЧТЕНИЕ: Берем финальный стейт ПОСЛЕ коммита
-        const [finalCartData, finalFavoritesData] = await Promise.all([
-            prisma.cartItem.findMany({
-                where: { userId },
-                include: { product: true },
-                orderBy: { createdAt: 'asc' },
-            }),
-            prisma.favorite.findMany({
-                where: { userId },
-                include: { product: true },
-                orderBy: { createdAt: 'desc' },
-            }),
-        ]);
+        // Слияние переносит все записи, в том числе невышедших вещей, а
+        // показывает только вышедшие (задача 36).
+        const data = await loadShopLists(prisma, { userId }, new Date());
 
-        return {
-            success: true,
-            data: {
-                cart: finalCartData.map(mapToStoreProduct),
-                favorites: finalFavoritesData.map(mapToStoreProduct),
-            },
-        };
+        return { success: true, data };
     } catch (error) {
         console.error('[SYNC_GUEST_DATA_ERROR]', error);
         return {

@@ -28,6 +28,7 @@ import {
 } from '@/lib/panel-items';
 import { cn } from '@/lib/utils';
 
+import { CategorySheet } from './category-sheet';
 import { PanelCard } from './panel-card';
 
 interface Props {
@@ -54,6 +55,15 @@ export function PanelItemsView({ categories, items, now }: Props) {
     );
 
     const summary = panelSummary(categories, items, now);
+    // Шторке категорий — все вещи категории, отложенные тоже: удалить
+    // можно только пустую.
+    const sheetCategories = useMemo(() => {
+        const counts = new Map<string, number>();
+        for (const item of items) {
+            counts.set(item.categoryId, (counts.get(item.categoryId) ?? 0) + 1);
+        }
+        return categories.map(c => ({ ...c, count: counts.get(c.id) ?? 0 }));
+    }, [categories, items]);
     const counts = useMemo(() => filterCounts(items, now), [items, now]);
     const view = useMemo(
         () =>
@@ -96,6 +106,7 @@ export function PanelItemsView({ categories, items, now }: Props) {
                                 available: summary.available,
                                 reserved: summary.reserved,
                                 sold: summary.sold,
+                                scheduled: summary.scheduled,
                                 b: chunks => (
                                     <b className="num font-semibold text-t-1">
                                         {chunks}
@@ -130,6 +141,9 @@ export function PanelItemsView({ categories, items, now }: Props) {
                         pills={view.pills}
                         query={query}
                         onQuery={setQuery}
+                        editCategories={
+                            <CategorySheet categories={sheetCategories} />
+                        }
                     />
                 </div>
             </div>
@@ -299,10 +313,13 @@ function StickyBar({
     pills,
     query,
     onQuery,
+    editCategories,
 }: {
     pills: PanelPill[];
     query: string;
     onQuery: (query: string) => void;
+    /** Пунктирная пилюля «Править категории» — в конце ленты (`b40`). */
+    editCategories: React.ReactNode;
 }) {
     const t = useTranslations('panel.items');
     const input = useRef<HTMLInputElement>(null);
@@ -357,6 +374,7 @@ function StickyBar({
                         </a>
                     );
                 })}
+                {editCategories}
             </nav>
 
             <div

@@ -1,6 +1,7 @@
 'use client';
 
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import { Clock3 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import {
@@ -8,8 +9,9 @@ import {
     type Side,
 } from '@/components/shared/shop/product-card/card-photo';
 import { Link } from '@/i18n/navigation';
-import { addedLabel } from '@/lib/panel-date';
+import { addedLabel, releaseParts } from '@/lib/panel-date';
 import type { PanelItem, PanelItemState } from '@/lib/panel-items';
+import { isReleased } from '@/lib/released';
 import { cn } from '@/lib/utils';
 
 import { CalendarIcon, CartIcon, HeartIcon, SpinIcon } from './panel-icons';
@@ -58,6 +60,11 @@ export function PanelCard({
     // «22 дек» по Риму; год — у вещей не этого года (`panel-date.ts`).
     const added = addedLabel(item.createdAt, now, locale);
     const editHref = `/panel/items/${item.id}`;
+    // Отложенная (задача 36): справа на фото плашка с датой выхода по Риму.
+    // Доступность и публикация независимы — бейдж статуса стоит слева.
+    const release = isReleased(item, now)
+        ? null
+        : releaseParts(item.publishedAt, now, locale);
 
     return (
         <article className="flex h-full w-full flex-col overflow-hidden rounded-2xl shadow-[var(--g-shade)] transition-[translate,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-[0_14px_38px_-12px_rgba(69,42,8,0.3)] motion-reduce:transition-none motion-reduce:hover:translate-y-0">
@@ -72,6 +79,27 @@ export function PanelCard({
                 badge={badge}
                 priority={false}
                 arrows="always"
+                corner={
+                    release && (
+                        <span
+                            data-testid="card-release"
+                            title={t('releaseTitle', release)}
+                            className={PLATE}
+                        >
+                            <Clock3
+                                aria-hidden="true"
+                                className="size-3.25"
+                                strokeWidth={1.9}
+                            />
+                            <span className="sr-only">
+                                {t('releaseTitle', release)}
+                            </span>
+                            <span aria-hidden="true">
+                                {t('release', release)}
+                            </span>
+                        </span>
+                    )
+                }
             />
 
             <div className="glass relative z-10 -mt-7 flex grow flex-col gap-3.5 rounded-t-xl rounded-b-none border-b-0 px-4 pt-4 pb-3.5">
@@ -137,6 +165,14 @@ export function PanelCard({
         </article>
     );
 }
+
+/**
+ * Плашка даты выхода (`.ad-pub`, `b40`): плотная, не стеклянная — на
+ * карточке уже три стекла, а цифры поверх размытого снимка читаются хуже
+ * всего. Тёмная подложка цвета текста, светлые цифры.
+ */
+const PLATE =
+    'absolute top-2.5 right-2.5 z-12 inline-flex h-6.75 items-center gap-1.5 rounded-pill bg-[color-mix(in_srgb,var(--t-1)_84%,transparent)] px-2.75 text-[11.5px] font-semibold tracking-[0.02em] text-sub-base tabular-nums shadow-[0_2px_8px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.16)]';
 
 /** Ниша подвала (`.ad-chip`): 28 в высоту, число жирным. */
 const chip =

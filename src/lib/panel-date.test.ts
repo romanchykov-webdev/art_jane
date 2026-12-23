@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { addedLabel, stateDateLabel } from './panel-date';
+import { addedLabel, releaseParts, stateDateLabel } from './panel-date';
 
 /**
  * Дата добавления в подвале карточки панели (задача 34, решения
@@ -66,5 +66,33 @@ describe('stateDateLabel', () => {
         expect(
             stateDateLabel(new Date('2026-10-08T17:10:00Z'), 'ru', true)
         ).toBe('8 окт 2026, 19:10');
+    });
+});
+
+/**
+ * Дата выхода отложенной вещи (задача 36, сценарий 5, листы `b40`, `b41`):
+ * плашка карточки «12 окт, 10:00», статус «Выйдет 12 окт, 10:00»,
+ * подпись «Откроется 12 окт в 10:00». День и время — по Риму; год —
+ * только если выход не в нынешнем году (по Риму), как у даты добавления.
+ */
+describe('releaseParts', () => {
+    const now = new Date('2026-09-01T12:00:00Z');
+
+    it('сценарий 5: 12.10.2026 10:00 по Риму — «12 окт» и «10:00»', () => {
+        expect(
+            releaseParts(new Date('2026-10-12T08:00:00Z'), now, 'ru')
+        ).toEqual({ day: '12 окт', time: '10:00' });
+    });
+
+    it('следующий год — с годом', () => {
+        expect(
+            releaseParts(new Date('2027-01-12T09:00:00Z'), now, 'ru')
+        ).toEqual({ day: '12 янв 2027', time: '10:00' });
+    });
+
+    it('время по Риму, а не по UTC: 23:30 UTC — уже следующий день', () => {
+        expect(
+            releaseParts(new Date('2026-10-12T22:30:00Z'), now, 'ru')
+        ).toEqual({ day: '13 окт', time: '00:30' });
     });
 });

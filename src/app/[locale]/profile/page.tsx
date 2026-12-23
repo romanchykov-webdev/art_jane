@@ -1,5 +1,6 @@
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { releasedWhere } from '@/lib/released';
 import { redirect } from '@/i18n/navigation';
 import { requireLocale } from '@/i18n/locale';
 import { headers as getHeaders } from 'next/headers';
@@ -67,11 +68,15 @@ export default async function ProfilePage({
  * здесь, а не в теле страницы: рендер обязан быть чистым.
  */
 async function loadProfile(userId: string) {
+    const now = Date.now();
+    // Избранное и корзина — только вышедшие вещи (задача 36); заказы — все:
+    // купленное остаётся купленным, даже если вещь потом отложили.
+    const released = { product: releasedWhere(new Date(now)) };
     const userData = await prisma.user.findUnique({
         where: { id: userId },
         include: {
-            favorites: { include: { product: true } },
-            cartItems: { include: { product: true } },
+            favorites: { where: released, include: { product: true } },
+            cartItems: { where: released, include: { product: true } },
             // Карточке заказа (`b37`) — номер, статус, снимок доставки и
             // суммы, позиции со снимком цены и названия; от вещи — только
             // адрес и фото.
@@ -107,5 +112,5 @@ async function loadProfile(userId: string) {
         },
     });
 
-    return { userData, now: Date.now() };
+    return { userData, now };
 }

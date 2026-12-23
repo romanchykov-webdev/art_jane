@@ -61,10 +61,14 @@ export function createStorefront(): Promise<Storefront> {
         stale: `${slug}-stale`,
     };
 
-    // Время создания — с шагом в секунду: каталог сортирует по нему, и
-    // порядок «в продаже, продана, бронь, истёкшая» становится твёрдым.
-    // Первые три — один ряд каталога на 1440 (сценарий 6 задачи 26).
-    const created = (i: number) => new Date(Date.now() - i * 1000);
+    // Время создания и выхода — с шагом в секунду: витрина сортирует по
+    // дате выхода (задача 36), и порядок «в продаже, продана, бронь,
+    // истёкшая» становится твёрдым. Первые три — один ряд каталога на 1440
+    // (сценарий 6 задачи 26). Дату выхода — явно и в прошлом: часы базы
+    // спешат, и `DEFAULT now()` дал бы всем четырём одно «сейчас» — порядок
+    // случайный, а первые доли секунды вещь ещё «не вышла».
+    const start = Date.now() - 60_000;
+    const created = (i: number) => new Date(start - i * 1000);
 
     return withPrisma(async prisma => {
         const category = await prisma.category.create({
@@ -88,6 +92,7 @@ export function createStorefront(): Promise<Storefront> {
                     title: titles.available,
                     slug: slugs.available,
                     createdAt: created(0),
+                    publishedAt: created(0),
                     status: 'AVAILABLE',
                 },
                 {
@@ -95,6 +100,7 @@ export function createStorefront(): Promise<Storefront> {
                     title: titles.sold,
                     slug: slugs.sold,
                     createdAt: created(1),
+                    publishedAt: created(1),
                     status: 'SOLD',
                 },
                 {
@@ -102,6 +108,7 @@ export function createStorefront(): Promise<Storefront> {
                     title: titles.held,
                     slug: slugs.held,
                     createdAt: created(2),
+                    publishedAt: created(2),
                     status: 'RESERVED',
                     reservedUntil: heldUntil,
                 },
@@ -110,6 +117,7 @@ export function createStorefront(): Promise<Storefront> {
                     title: titles.stale,
                     slug: slugs.stale,
                     createdAt: created(3),
+                    publishedAt: created(3),
                     status: 'RESERVED',
                     reservedUntil: expired,
                 },

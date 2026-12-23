@@ -31,6 +31,20 @@ test.afterAll(async () => {
     if (shop) await deleteStorefront(shop.category.slug);
 });
 
+/**
+ * Ответ серверного экшена (корзина, избранное). Next выполняет экшены по
+ * очереди: «в избранное» уходит, только когда ответил «в корзину», а
+ * кнопка меняется сразу. Перезагрузка до ответа теряла избранное
+ * (найдено в задаче 36; бывало и раньше).
+ */
+function serverAction(page: Page) {
+    return page.waitForResponse(
+        r =>
+            r.request().method() === 'POST' &&
+            r.request().headers()['next-action'] !== undefined
+    );
+}
+
 function card(page: Page, title: string) {
     return page.locator('article').filter({
         has: page.getByRole('heading', { name: title, exact: true }),
@@ -41,17 +55,24 @@ test('в корзине и в избранном — оба держатся п�
     page,
 }) => {
     await page.goto(`/ru/shop?category=${shop.category.slug}`);
+    // Слияние гостевых данных при загрузке — тоже экшен: дождаться его,
+    // чтобы ответ ниже был ответом корзины, а не его.
+    await page.waitForLoadState('networkidle');
     const item = card(page, shop.titles.available);
 
+    const cartSaved = serverAction(page);
     await item.getByRole('button', { name: 'В корзину' }).click();
     await expect(
         item.getByRole('button', { name: 'В корзине' })
     ).toHaveAttribute('aria-pressed', 'true');
+    await cartSaved;
 
+    const favoriteSaved = serverAction(page);
     await item.getByRole('button', { name: 'В избранное' }).click();
     await expect(
         item.getByRole('button', { name: 'Убрать из избранного' })
     ).toHaveAttribute('aria-pressed', 'true');
+    await favoriteSaved;
 
     // У покупателя корзина и избранное — в базе: после перезагрузки те же.
     await page.reload();

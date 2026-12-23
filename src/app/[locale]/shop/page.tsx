@@ -1,7 +1,7 @@
 import { PageActions } from '@/components/shared/shop/nav-actions';
 import { ProductCard } from '@/components/shared/shop/product-card/product-card';
 import { prisma } from '@/lib/prisma';
-import { productCardSelect } from '@/lib/product-card-select';
+import { loadCatalog } from '@/lib/storefront-queries';
 import { cn } from '@/lib/utils';
 import { getTranslations } from 'next-intl/server';
 import { Link, redirect } from '@/i18n/navigation';
@@ -35,18 +35,12 @@ export default async function ShopPage({
 
     const activeCategory = rawCategory;
 
-    const [categories, products] = await Promise.all([
-        prisma.category.findMany({
-            orderBy: { name: 'asc' },
-        }),
-        prisma.product.findMany({
-            ...(activeCategory && {
-                where: { category: { slug: activeCategory } },
-            }),
-            orderBy: { createdAt: 'desc' },
-            select: productCardSelect,
-        }),
-    ]);
+    // Только вышедшие вещи, новое первым — по дате выхода (задача 36).
+    const { categories, products } = await loadCatalog(
+        prisma,
+        activeCategory,
+        new Date()
+    );
 
     const t = await getTranslations('shop.archive');
 

@@ -134,7 +134,10 @@ test.beforeAll(async ({ playwright, baseURL }) => {
                     title: titles[row.key],
                     slug: `${categorySlug}-${row.key}`,
                     status: row.status,
-                    createdAt: new Date(Date.now() - i * 60_000),
+                    createdAt: new Date(Date.now() - (i + 1) * 60_000),
+                    // Сетка ставит новое сверху по дате выхода (задача 36);
+                    // явно и в прошлом — часы базы спешат.
+                    publishedAt: new Date(Date.now() - (i + 1) * 60_000),
                     ...('minutes' in row
                         ? {
                               reservedUntil: new Date(
@@ -231,20 +234,41 @@ test.describe('владелец', () => {
         // Соседние спеки заводят и убирают свои вещи параллельно — числа
         // сверяются, пока база не постоит между запросом и страницей.
         await expect(async () => {
+            // Отложенные (задача 36) — отдельным числом «ждут своего
+            // часа», в остальные три не входят: их заводит параллельно
+            // `panel-schedule.spec.ts`.
             const db = await withPrisma(async prisma => {
-                const [items, categories, available, reserved, sold] =
-                    await Promise.all([
-                        prisma.product.count(),
-                        prisma.category.count(),
-                        prisma.product.count({
-                            where: { status: 'AVAILABLE' },
-                        }),
-                        prisma.product.count({
-                            where: { status: 'RESERVED' },
-                        }),
-                        prisma.product.count({ where: { status: 'SOLD' } }),
-                    ]);
-                return { items, categories, available, reserved, sold };
+                const now = new Date();
+                const out = { publishedAt: { lte: now } };
+                const [
+                    items,
+                    categories,
+                    available,
+                    reserved,
+                    sold,
+                    scheduled,
+                ] = await Promise.all([
+                    prisma.product.count(),
+                    prisma.category.count(),
+                    prisma.product.count({
+                        where: { status: 'AVAILABLE', ...out },
+                    }),
+                    prisma.product.count({
+                        where: { status: 'RESERVED', ...out },
+                    }),
+                    prisma.product.count({ where: { status: 'SOLD', ...out } }),
+                    prisma.product.count({
+                        where: { publishedAt: { gt: now } },
+                    }),
+                ]);
+                return {
+                    items,
+                    categories,
+                    available,
+                    reserved,
+                    sold,
+                    scheduled,
+                };
             });
 
             await page.goto('/ru/panel');
@@ -256,6 +280,13 @@ test.describe('владелец', () => {
                 `${db.available} в продаже, ${db.reserved} забронирован`
             );
             await expect(summary).toContainText(`${db.sold} продан`);
+            if (db.scheduled > 0) {
+                await expect(summary).toContainText(
+                    new RegExp(`${db.scheduled} жд\\S+ своего часа`)
+                );
+            } else {
+                await expect(summary).not.toContainText('своего часа');
+            }
         }).toPass({ timeout: 30_000 });
 
         await expect(page).toHaveTitle(/Панель/);

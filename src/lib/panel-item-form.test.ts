@@ -4,6 +4,7 @@ import {
     emptyItemForm,
     missingFields,
     parseItemInput,
+    releaseProblem,
     type ItemFormValues,
 } from './panel-item-form';
 
@@ -21,6 +22,8 @@ const FULL: ItemFormValues = {
     price: '150',
     materials: '',
     description: 'Ручная роспись акрилом.',
+    publish: 'now',
+    releaseAt: '',
 };
 
 describe('сценарий 2: список готовности', () => {
@@ -93,6 +96,7 @@ describe('проверка на сервере', () => {
                 price: 15000,
                 materials: '100% Хлопок',
                 description: 'Ручная роспись акрилом.',
+                publishedAt: null,
             },
         });
     });
@@ -141,5 +145,106 @@ describe('проверка на сервере', () => {
     it('слишком длинное название — ошибка', () => {
         const result = parseItemInput({ ...FULL, title: 'а'.repeat(121) });
         expect(result).toEqual({ ok: false, errors: { title: 'tooLong' } });
+    });
+});
+
+/**
+ * Шаг «Публикация» (задача 36, п. 5, лист `b41`): «Опубликовать сразу»
+ * или «Отложить до даты» с датой и временем по Риму. Дата — в будущем;
+ * прошедшая — строка под полем и отказ сервера. Пункта «Оставить
+ * черновиком» в этой задаче нет (задача 37).
+ */
+describe('задача 36: публикация', () => {
+    // 23 декабря 2026, 13:00 по Риму.
+    const NOW = new Date('2026-12-23T12:00:00Z');
+
+    it('новая форма — «Опубликовать сразу», поле даты пустое', () => {
+        expect(emptyItemForm()).toMatchObject({
+            publish: 'now',
+            releaseAt: '',
+        });
+    });
+
+    it('«сразу» — дата выхода не задана: сервис решает сам', () => {
+        const result = parseItemInput(FULL, NOW);
+        expect(result.ok && result.data.publishedAt).toBeNull();
+    });
+
+    it('«отложить» на завтра 10:00 по Риму — в данных UTC', () => {
+        const result = parseItemInput(
+            { ...FULL, publish: 'later', releaseAt: '2026-12-24T10:00' },
+            NOW
+        );
+        expect(result.ok && result.data.publishedAt?.toISOString()).toBe(
+            '2026-12-24T09:00:00.000Z'
+        );
+    });
+
+    it('сценарий 4: прошедшая дата — ошибка у поля', () => {
+        const result = parseItemInput(
+            { ...FULL, publish: 'later', releaseAt: '2026-12-23T12:59' },
+            NOW
+        );
+        expect(result).toEqual({ ok: false, errors: { releaseAt: 'past' } });
+    });
+
+    it('«отложить» на эту самую минуту — тоже прошлое', () => {
+        const result = parseItemInput(
+            { ...FULL, publish: 'later', releaseAt: '2026-12-23T13:00' },
+            NOW
+        );
+        expect(result).toEqual({ ok: false, errors: { releaseAt: 'past' } });
+    });
+
+    it('«отложить» без даты или с кривой датой — заполнить поле', () => {
+        for (const releaseAt of ['', '  ', 'завтра', '2026-02-30T10:00']) {
+            const result = parseItemInput(
+                { ...FULL, publish: 'later', releaseAt },
+                NOW
+            );
+            expect(result).toEqual({
+                ok: false,
+                errors: { releaseAt: 'required' },
+            });
+        }
+    });
+
+    it('при «сразу» поле даты не проверяется', () => {
+        const result = parseItemInput(
+            { ...FULL, publish: 'now', releaseAt: '2020-01-01T10:00' },
+            NOW
+        );
+        expect(result.ok).toBe(true);
+    });
+
+    it('подделанный выбор публикации — ошибка, а не падение', () => {
+        expect(parseItemInput({ ...FULL, publish: 'draft' }, NOW).ok).toBe(
+            false
+        );
+    });
+
+    it('форма знает о проблеме с датой до отправки — кнопка заперта', () => {
+        expect(releaseProblem(FULL, NOW)).toBeNull();
+        expect(
+            releaseProblem({ ...FULL, publish: 'later', releaseAt: '' }, NOW)
+        ).toBe('required');
+        expect(
+            releaseProblem(
+                { ...FULL, publish: 'later', releaseAt: '2026-12-01T10:00' },
+                NOW
+            )
+        ).toBe('past');
+        expect(
+            releaseProblem(
+                { ...FULL, publish: 'later', releaseAt: '2026-12-24T10:00' },
+                NOW
+            )
+        ).toBeNull();
+    });
+
+    it('список готовности о дате не знает: на b41 такой строки нет', () => {
+        expect(
+            missingFields({ ...FULL, publish: 'later', releaseAt: '' })
+        ).toEqual([]);
     });
 });

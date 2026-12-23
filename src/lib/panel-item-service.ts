@@ -37,6 +37,13 @@ export type ItemResult<C extends string> = { ok: true; slug: string } | Fail<C>;
 
 export type PublishCode = 'EXISTS' | 'BAD_PHOTO' | 'NO_CATEGORY';
 export type UpdateCode = 'NOT_FOUND' | 'BAD_PHOTO' | 'NO_CATEGORY';
+
+/**
+ * Перенос в будущее, пока вещь оплачивают (задача 36, решение владельца
+ * 3): отказ со сроком, до которого покупатель завершает оплату (ISO).
+ */
+export type PayingRefusal = { ok: false; code: 'PAYING'; until: string | null };
+export type UpdateResult = ItemResult<UpdateCode> | PayingRefusal;
 export type SoldCode =
     | 'NOT_FOUND'
     | 'SOLD_BY_ORDER'
@@ -139,16 +146,18 @@ async function quietly(label: string, run: () => Promise<void>) {
 }
 
 /**
- * Новая вещь с публикацией сразу (сценарий 1). Фото — только только что
- * загруженные в папку этой вещи. Адрес на витрине строится из названия
- * здесь и больше не меняется (задача 19). Съёмки 360° пока нет: папка
- * кадров пустая, кадров 0 (до задачи 38).
+ * Новая вещь (сценарий 1): сразу или с датой выхода (задача 36). Фото —
+ * только что загруженные в папку этой вещи. Адрес на витрине строится из
+ * названия здесь и больше не меняется (задача 19) — у отложенной он есть
+ * уже сейчас, до даты выхода по нему «Страницы нет». Съёмки 360° пока
+ * нет: папка кадров пустая, кадров 0 (до задачи 38).
  */
 export async function publishItem(
     db: PrismaClient,
     storage: ItemStorage,
     id: string,
-    data: ParsedItem
+    data: ParsedItem,
+    now: Date = new Date()
 ): Promise<ItemResult<PublishCode>> {
     if (!isOwnPhotoPath(id, data.front) || !isOwnPhotoPath(id, data.back)) {
         return { ok: false, code: 'BAD_PHOTO' };
@@ -178,6 +187,7 @@ export async function publishItem(
                         thumbnailBack: storage.publicUrl(data.back),
                         sequenceFolder: '',
                         sequenceFrameCount: 0,
+                        publishedAt: data.publishedAt ?? now,
                     },
                 });
                 return { ok: true, slug } as const;
@@ -197,13 +207,22 @@ export async function publishItem(
  * папки вещи; иначе `BAD_PHOTO`. Заменённое
  * фото удаляется, **если оно из папки этой вещи** — общие сидовые снимки
  * остаются.
+ *
+ * **Дата выхода** (задача 36). «Отложить» — дата из формы: опубликованная
+ * вещь уходит с витрины до неё (решение владельца 2: это и есть «отложить
+ * обратно»). «Сразу» у отложенной — выходит сейчас; у вышедшей дата не
+ * трогается, иначе вещь прыгала бы наверх витрины от каждой правки.
+ * Пока вещь оплачивают (заказ `PENDING`, срок не вышел), перенос в
+ * будущее запрещён — `PAYING`. Проверка и запись — под блокировкой строки
+ * вещи (`FOR UPDATE`), как в оформлении: заказ не заведётся между ними.
  */
 export async function updateItem(
     db: PrismaClient,
     storage: ItemStorage,
     id: string,
-    data: ParsedItem
-): Promise<ItemResult<UpdateCode>> {
+    data: ParsedItem,
+    now: Date = new Date()
+): Promise<UpdateResult> {
     const current = await db.product.findUnique({
         where: { id },
         select: { slug: true, thumbnailFront: true, thumbnailBack: true },
@@ -221,9 +240,38 @@ export async function updateItem(
     if (!front || !back) return { ok: false, code: 'BAD_PHOTO' };
 
     const result = await retryOnClash(() =>
-        db.$transaction(async tx => {
+        db.$transaction(async (tx): Promise<UpdateResult> => {
+            const locked = await tx.$queryRaw<{ id: string }[]>`
+                SELECT id FROM "Product" WHERE id = ${id} FOR UPDATE
+            `;
+            if (locked.length === 0) return { ok: false, code: 'NOT_FOUND' };
+            const { publishedAt: was } = await tx.product.findUniqueOrThrow({
+                where: { id },
+                select: { publishedAt: true },
+            });
+
+            const later = data.publishedAt;
+            if (later && later.getTime() > now.getTime()) {
+                const paying = (await itemOrders(tx, id)).filter(order =>
+                    isActiveCheckout(order, now)
+                );
+                if (paying.length > 0) {
+                    const until = paying
+                        .map(order => order.expiresAt)
+                        .filter((date): date is Date => date !== null)
+                        .sort((a, b) => b.getTime() - a.getTime())[0];
+                    return {
+                        ok: false,
+                        code: 'PAYING',
+                        until: until?.toISOString() ?? null,
+                    };
+                }
+            }
+            const publishedAt =
+                later ?? (was.getTime() > now.getTime() ? now : was);
+
             const categoryId = await resolveCategory(tx, data.category);
-            if (!categoryId) return { ok: false, code: 'NO_CATEGORY' } as const;
+            if (!categoryId) return { ok: false, code: 'NO_CATEGORY' };
             await tx.product.update({
                 where: { id },
                 data: {
@@ -231,9 +279,10 @@ export async function updateItem(
                     categoryId,
                     thumbnailFront: front,
                     thumbnailBack: back,
+                    publishedAt,
                 },
             });
-            return { ok: true, slug: current.slug } as const;
+            return { ok: true, slug: current.slug };
         })
     );
     if (!result.ok) return result;
@@ -464,6 +513,8 @@ export interface ItemState {
      */
     people: number;
     createdAt: Date;
+    /** Дата выхода (задача 36): в будущем — вещь отложена. */
+    publishedAt: Date;
     slug: string;
     /** Идёт оплата — до какого времени покупатель её завершает. */
     activeCheckoutUntil: Date | null;
@@ -487,6 +538,7 @@ export async function loadItemState(
                 status: true,
                 reservedUntil: true,
                 createdAt: true,
+                publishedAt: true,
                 _count: { select: { favorites: true, cartItems: true } },
                 orderItems: {
                     select: {
@@ -523,6 +575,7 @@ export async function loadItemState(
         cartsSignedIn,
         people,
         createdAt: product.createdAt,
+        publishedAt: product.publishedAt,
         slug: product.slug,
         activeCheckoutUntil: until ?? null,
         soldByOrder: orders.some(order => SOLD_BY_ORDER.has(order.status)),
@@ -544,6 +597,7 @@ export async function loadItemForEdit(db: PrismaClient, id: string) {
             categoryId: true,
             thumbnailFront: true,
             thumbnailBack: true,
+            publishedAt: true,
         },
     });
 }

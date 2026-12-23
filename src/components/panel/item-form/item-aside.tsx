@@ -18,8 +18,9 @@ import {
 } from '@/components/ui/dialog';
 import { useRouter } from '@/i18n/navigation';
 import { ORDER_TIME_ZONE } from '@/lib/order-number';
-import { stateDateLabel } from '@/lib/panel-date';
+import { releaseParts, stateDateLabel } from '@/lib/panel-date';
 import type { PanelItemState } from '@/lib/panel-items';
+import { isReleased } from '@/lib/released';
 import { cn } from '@/lib/utils';
 
 /** Что колонка знает о вещи — часть `ItemState` сервиса. */
@@ -31,6 +32,8 @@ export interface AsideState {
     cartsSignedIn: number;
     people: number;
     createdAt: Date;
+    /** Дата выхода (задача 36): в будущем — вещь отложена. */
+    publishedAt: Date;
     activeCheckoutUntil: Date | null;
     soldByOrder: boolean;
     inOrders: boolean;
@@ -42,6 +45,8 @@ interface Props {
     info: AsideState;
     /** Полный адрес вещи на витрине: `https://…/ru/product/<slug>`. */
     storefrontUrl: string;
+    /** Время запроса: вышла вещь или ещё ждёт — один ответ у сервера и браузера. */
+    now: Date;
 }
 
 /**
@@ -49,10 +54,10 @@ interface Props {
  * опасная зона «Удалить вещь». Стекло с нишами-карточками внутри; на
  * узком экране — под формой.
  */
-export function ItemAside({ itemId, title, info, storefrontUrl }: Props) {
+export function ItemAside({ itemId, title, info, storefrontUrl, now }: Props) {
     return (
         <aside className="glass flex flex-col gap-5 rounded-2xl p-6 max-md:p-5">
-            <StateCard info={info} storefrontUrl={storefrontUrl} />
+            <StateCard info={info} storefrontUrl={storefrontUrl} now={now} />
             <SoldCard itemId={itemId} info={info} />
             <DangerZone itemId={itemId} title={title} info={info} />
         </aside>
@@ -66,15 +71,26 @@ const CARD_H =
 const ROW =
     'flex items-center justify-between gap-4 border-b border-well-line py-2.25 text-[13.5px] last:border-b-0';
 
+/**
+ * «Состояние» (`b41`). У отложенной вещи (задача 36, «390 · отложена до
+ * даты выхода») статус — «Выйдет 12 окт, 10:00», строки «Опубликована»
+ * нет, а под адресом — когда он откроется: адрес закреплён уже сейчас, и
+ * его можно заранее вставить в подпись к публикации.
+ */
 function StateCard({
     info,
     storefrontUrl,
+    now,
 }: {
     info: AsideState;
     storefrontUrl: string;
+    now: Date;
 }) {
     const t = useTranslations('panel.form.state');
     const locale = useLocale();
+    const release = isReleased(info, now)
+        ? null
+        : releaseParts(info.publishedAt, now, locale);
 
     const badge = {
         available: { text: t('available'), tone: 'ds-badge--ok' },
@@ -104,12 +120,21 @@ function StateCard({
                 <div className={ROW}>
                     <dt className="text-t-2">{t('status')}</dt>
                     <dd>
-                        <span
-                            data-testid="item-status"
-                            className={cn('ds-badge', badge.tone)}
-                        >
-                            {badge.text}
-                        </span>
+                        {release ? (
+                            <span
+                                data-testid="item-status"
+                                className="num text-t-1"
+                            >
+                                {t('scheduled', release)}
+                            </span>
+                        ) : (
+                            <span
+                                data-testid="item-status"
+                                className={cn('ds-badge', badge.tone)}
+                            >
+                                {badge.text}
+                            </span>
+                        )}
                     </dd>
                 </div>
                 {info.reservedUntil && info.state === 'reserved' && (
@@ -141,12 +166,17 @@ function StateCard({
                         {stateDateLabel(info.createdAt, locale)}
                     </dd>
                 </div>
-                <div className={ROW}>
-                    <dt className="text-t-2">{t('published')}</dt>
-                    <dd className="num text-t-1">
-                        {stateDateLabel(info.createdAt, locale, true)}
-                    </dd>
-                </div>
+                {!release && (
+                    <div className={ROW}>
+                        <dt className="text-t-2">{t('published')}</dt>
+                        <dd
+                            data-testid="item-published"
+                            className="num text-t-1"
+                        >
+                            {stateDateLabel(info.publishedAt, locale, true)}
+                        </dd>
+                    </div>
+                )}
             </dl>
             <p className="mt-3 text-xs leading-[1.55] text-t-3">
                 {t('guestNote')}
@@ -172,8 +202,16 @@ function StateCard({
                     <Copy aria-hidden="true" className="size-3.5" />
                     {t('copy')}
                 </button>
-                <p className="mt-2 text-xs leading-[1.55] text-t-3">
-                    {t('addressNote')}
+                <p
+                    data-testid="address-note"
+                    className="mt-2 text-xs leading-[1.55] text-t-3 [&_b]:font-semibold [&_b]:text-t-1"
+                >
+                    {release
+                        ? t.rich('opensNote', {
+                              ...release,
+                              b: chunks => <b>{chunks}</b>,
+                          })
+                        : t('addressNote')}
                 </p>
             </div>
         </section>

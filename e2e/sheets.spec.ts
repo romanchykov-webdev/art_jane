@@ -71,7 +71,9 @@ async function addAvailable(categorySlug: string, names: string[]) {
                     sequenceFolder: 'sequence',
                     categoryId: category.id,
                     status: 'AVAILABLE',
-                    createdAt: new Date(Date.now() - (10 + i) * 1000),
+                    // Витрина ставит по дате выхода (задача 36) — та же дата.
+                    createdAt: new Date(Date.now() - (70 + i) * 1000),
+                    publishedAt: new Date(Date.now() - (70 + i) * 1000),
                 },
             });
             made.push({ title, id: product.id });

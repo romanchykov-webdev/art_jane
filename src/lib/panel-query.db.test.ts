@@ -42,6 +42,8 @@ beforeAll(async () => {
         thumbnailFront: 'https://example.test/front.webp',
         thumbnailBack: 'https://example.test/back.webp',
         categoryId: category.id,
+        // Явно в прошлом: часы базы спешат (задача 36).
+        publishedAt: new Date(Date.now() - 60_000),
     };
     const likedItem = await prisma.product.create({
         data: {
