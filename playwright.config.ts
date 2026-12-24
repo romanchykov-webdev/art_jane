@@ -52,6 +52,7 @@ export default defineConfig({
                 /panel-form\.spec\.ts$/,
                 /panel-schedule\.spec\.ts$/,
                 /panel-drafts\.spec\.ts$/,
+                /panel-social\.spec\.ts$/,
             ],
         },
         // Панель владельца (задача 34) — со своим владельцем `e2e-…` и
@@ -88,6 +89,14 @@ export default defineConfig({
             name: 'panel-drafts',
             testMatch: /panel-drafts\.spec\.ts$/,
             use: { ...devices['Desktop Chrome'], ...clientIp(9) },
+            dependencies: ['setup'],
+        },
+        // Ссылки на публикации (задача 38) — свой владелец `e2e-…`, после
+        // `setup` по той же причине.
+        {
+            name: 'panel-social',
+            testMatch: /panel-social\.spec\.ts$/,
+            use: { ...devices['Desktop Chrome'], ...clientIp(10) },
             dependencies: ['setup'],
         },
         {

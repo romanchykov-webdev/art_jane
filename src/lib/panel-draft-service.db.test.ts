@@ -80,6 +80,7 @@ function draft(over: Partial<ParsedDraft> = {}): ParsedDraft {
         price: null,
         materials: null,
         description: null,
+        links: [],
         ...over,
     };
 }
@@ -95,6 +96,7 @@ function full(id: string, over: Partial<ParsedItem> = {}): ParsedItem {
         materials: null,
         description: 'Черновик для теста.',
         publishedAt: null,
+        links: [],
         ...over,
     };
 }

@@ -85,6 +85,7 @@ function item(id: string, over: Partial<ParsedItem> = {}): ParsedItem {
         materials: null,
         description: 'Вещь для теста формы.',
         publishedAt: null,
+        links: [],
         ...over,
     };
 }

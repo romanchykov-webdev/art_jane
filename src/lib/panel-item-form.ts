@@ -2,6 +2,11 @@ import { z } from 'zod';
 
 import { parseEuros } from './euro-price';
 import { romeWallToUtc } from './rome-time';
+import {
+    parseSocialLinks,
+    type LinkError,
+    type SocialLinkRow,
+} from './social-links';
 
 /**
  * Форма вещи панели (задача 35, лист `b41`): поля, список готовности и
@@ -38,9 +43,16 @@ export interface ItemFormValues {
     publish: 'now' | 'later';
     /** Дата и время выхода по Риму, как в поле: `2026-10-12T10:00`. */
     releaseAt: string;
+    /**
+     * «Эта вещь в соцсетях» (задача 38, `b41`): строки в порядке
+     * добавления, ссылка — как в поле. Шаг необязательный: в список
+     * готовности не входит.
+     */
+    links: SocialLinkRow[];
 }
 
-export type ItemField = keyof ItemFormValues;
+/** Поля с одной ошибкой; у ссылок ошибка — по строкам. */
+export type ItemField = Exclude<keyof ItemFormValues, 'links'>;
 
 /** Строки списка готовности `b41` — в порядке листа. */
 export const READINESS = [
@@ -69,6 +81,8 @@ export interface ParsedItem {
      * «сейчас» новой вещи и отложенной, а у вышедшей дату не трогает.
      */
     publishedAt: Date | null;
+    /** Проверенные ссылки на публикации, в порядке формы, без хвостов. */
+    links: SocialLinkRow[];
 }
 
 export type ItemErrorCode =
@@ -78,7 +92,10 @@ export type ItemErrorCode =
     | 'notPositive'
     | 'tooBig'
     | 'past';
-export type ItemErrors = Partial<Record<ItemField, ItemErrorCode>>;
+export type ItemErrors = Partial<Record<ItemField, ItemErrorCode>> & {
+    /** Ошибки ссылок по строкам; `null` — строка в порядке. */
+    links?: (LinkError | null)[];
+};
 
 /** Пределы длины — с запасом над самыми длинными значениями сида. */
 export const ITEM_LIMITS = {
@@ -101,7 +118,30 @@ export function emptyItemForm(): ItemFormValues {
         description: '',
         publish: 'now',
         releaseAt: '',
+        links: [],
     };
+}
+
+/**
+ * Свежее с сервера поверх формы (доводка задачи 38): после «Сохранить»
+ * страница перерисовывается (`router.refresh()`), и в форму приходит то,
+ * что теперь в базе. Поле, которое владелец не трогал с последнего
+ * сохранения (`base` — что было отправлено или пришло прошлый раз),
+ * берёт значение сервера; изменённое после — фото, выбранное сразу после
+ * тоста, поле, ссылки — остаётся, как в форме.
+ */
+export function rebaseFormValues(
+    current: ItemFormValues,
+    base: ItemFormValues,
+    server: ItemFormValues
+): ItemFormValues {
+    const next: ItemFormValues = { ...server };
+    for (const key of Object.keys(server) as (keyof ItemFormValues)[]) {
+        if (JSON.stringify(current[key]) !== JSON.stringify(base[key])) {
+            Object.assign(next, { [key]: current[key] });
+        }
+    }
+    return next;
 }
 
 function filled(value: string | null): boolean {
@@ -165,6 +205,8 @@ const shape = z.object({
     description: z.string(),
     publish: z.enum(['now', 'later']).default('now'),
     releaseAt: z.string().default(''),
+    // Проверяет `parseSocialLinks` — та же функция, что в форме.
+    links: z.unknown().optional(),
 });
 
 function text(
@@ -233,7 +275,10 @@ export function parseItemInput(
             ? romeWallToUtc(values.releaseAt.trim())
             : null;
 
-    if (Object.keys(errors).length > 0 || !category || !price.ok) {
+    const links = parseSocialLinks(values.links);
+    if (!links.ok) errors.links = links.errors;
+
+    if (Object.keys(errors).length > 0 || !category || !price.ok || !links.ok) {
         return { ok: false, errors };
     }
 
@@ -249,6 +294,7 @@ export function parseItemInput(
             materials: materials.value || null,
             description: description.value,
             publishedAt,
+            links: links.links,
         },
     };
 }

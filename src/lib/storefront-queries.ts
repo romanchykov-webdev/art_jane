@@ -102,6 +102,11 @@ export function findStorefrontProduct(db: Db, slug: string, now: Date) {
             sequenceFolder: true,
             sequenceFrameCount: true,
             category: { select: { name: true } },
+            // «В соцсетях» (задача 38): порядок добавления, у проданной тоже.
+            socialLinks: {
+                orderBy: { position: 'asc' },
+                select: { network: true, url: true },
+            },
         },
     });
 }

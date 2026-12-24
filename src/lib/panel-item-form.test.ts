@@ -4,6 +4,7 @@ import {
     emptyItemForm,
     missingFields,
     parseItemInput,
+    rebaseFormValues,
     releaseProblem,
     type ItemFormValues,
 } from './panel-item-form';
@@ -24,6 +25,7 @@ const FULL: ItemFormValues = {
     description: 'Ручная роспись акрилом.',
     publish: 'now',
     releaseAt: '',
+    links: [],
 };
 
 describe('сценарий 2: список готовности', () => {
@@ -97,6 +99,7 @@ describe('проверка на сервере', () => {
                 materials: '100% Хлопок',
                 description: 'Ручная роспись акрилом.',
                 publishedAt: null,
+                links: [],
             },
         });
     });
@@ -246,5 +249,101 @@ describe('задача 36: публикация', () => {
         expect(
             missingFields({ ...FULL, publish: 'later', releaseAt: '' })
         ).toEqual([]);
+    });
+});
+
+describe('задача 38, сценарий 6: ссылки на публикации при публикации', () => {
+    it('верная ссылка — нормальный адрес без хвоста, порядок формы', () => {
+        const parsed = parseItemInput({
+            ...FULL,
+            links: [
+                { network: 'INSTAGRAM', url: 'instagram.com/reel/C9x' },
+                {
+                    network: 'TIKTOK',
+                    url: 'vm.tiktok.com/ZNd8Jw2aQ/?_t=ZN-8sXyz&_r=1',
+                },
+            ],
+        });
+        expect(parsed.ok).toBe(true);
+        if (!parsed.ok) return;
+        expect(parsed.data.links).toEqual([
+            { network: 'INSTAGRAM', url: 'https://instagram.com/reel/C9x' },
+            { network: 'TIKTOK', url: 'https://vm.tiktok.com/ZNd8Jw2aQ/' },
+        ]);
+    });
+
+    it('ссылка на канал — отказ с ошибкой у строки, остальное в порядке', () => {
+        expect(
+            parseItemInput({
+                ...FULL,
+                links: [{ network: 'TIKTOK', url: 'tiktok.com/@jane.art24' }],
+            })
+        ).toEqual({ ok: false, errors: { links: ['channel'] } });
+    });
+
+    it('ссылок нет или поля нет — набор пуст', () => {
+        const parsed = parseItemInput({ ...FULL, links: undefined });
+        expect(parsed.ok && parsed.data.links).toEqual([]);
+    });
+
+    it('шаг необязательный: в списке готовности ссылок нет', () => {
+        expect(
+            missingFields({
+                ...FULL,
+                links: [{ network: 'TIKTOK', url: 'tiktok.com/@jane' }],
+            })
+        ).toEqual([]);
+    });
+});
+
+describe('доводка задачи 38: свежее с сервера поверх формы', () => {
+    const URL_BACK =
+        'https://x.supabase.co/storage/v1/object/public/jane-art/shop/id/back-a1.webp';
+    /** Отправлено «Сохранить». */
+    const sent: ItemFormValues = { ...FULL, title: '  Новое имя ' };
+    /** Пришло с сервера: адрес вместо пути, название обрезано. */
+    const server: ItemFormValues = {
+        ...sent,
+        back: URL_BACK,
+        title: 'Новое имя',
+    };
+
+    it('ничего не меняли после «Сохранить» — в форме то, что в базе', () => {
+        expect(rebaseFormValues(sent, sent, server)).toEqual(server);
+    });
+
+    it('фото, выбранное сразу после тоста, не пропадает', () => {
+        const current = { ...sent, back: 'shop/id/back-b2.webp' };
+        expect(rebaseFormValues(current, sent, server)).toEqual({
+            ...server,
+            back: 'shop/id/back-b2.webp',
+        });
+    });
+
+    it('поле и ссылки, изменённые после «Сохранить», не пропадают', () => {
+        const links = [
+            { network: 'TIKTOK' as const, url: 'vm.tiktok.com/ZNd8Jw2aQ' },
+        ];
+        const current = { ...sent, price: '99,50', links };
+        expect(rebaseFormValues(current, sent, server)).toEqual({
+            ...server,
+            price: '99,50',
+            links,
+        });
+    });
+
+    it('новая категория после сохранения приходит заведённой', () => {
+        const withNew: ItemFormValues = {
+            ...sent,
+            category: { kind: 'new', name: 'Худи' },
+        };
+        const saved: ItemFormValues = {
+            ...server,
+            category: { kind: 'existing', id: 'cat-9' },
+        };
+        expect(rebaseFormValues(withNew, withNew, saved).category).toEqual({
+            kind: 'existing',
+            id: 'cat-9',
+        });
     });
 });

@@ -50,6 +50,7 @@ describe('сценарий 1: черновиком сохраняется люб
                 price: null,
                 materials: null,
                 description: null,
+                links: [],
             },
         });
     });
@@ -250,5 +251,64 @@ describe('черновик в форме', () => {
         expect(
             draftToForm({ ...base, price: 15000, categoryId: null }).price
         ).toBe('150');
+    });
+});
+
+describe('задача 38: ссылки на публикации в черновике', () => {
+    it('неверная ссылка сохраняется черновиком, как её ввели (сценарий 3)', () => {
+        const parsed = parseDraftInput(
+            form({
+                links: [
+                    { network: 'TIKTOK', url: 'tiktok.com/@jane.art24' },
+                    { network: 'INSTAGRAM', url: '' },
+                ],
+            })
+        );
+        expect(parsed.ok && parsed.data.links).toEqual([
+            { network: 'TIKTOK', url: 'tiktok.com/@jane.art24' },
+            { network: 'INSTAGRAM', url: '' },
+        ]);
+    });
+
+    it('больше четырёх строк — черновик не сохраняется', () => {
+        const row = (network: string) => ({ network, url: '' });
+        expect(
+            parseDraftInput({
+                ...form(),
+                links: [
+                    row('TIKTOK'),
+                    row('INSTAGRAM'),
+                    row('FACEBOOK'),
+                    row('YOUTUBE'),
+                    row('TIKTOK'),
+                ],
+            }).ok
+        ).toBe(false);
+    });
+
+    it('открытый снова черновик — те же строки в том же порядке', () => {
+        const links = [
+            { network: 'YOUTUBE', url: 'youtu.be/aB3' },
+            { network: 'TIKTOK', url: 'tiktok.com/@jane.art24' },
+        ];
+        expect(
+            draftToForm({
+                ...card(),
+                categoryId: null,
+                materials: null,
+                socialLinks: links,
+            }).links
+        ).toEqual(links);
+    });
+
+    it('испорченное поле — строк нет, форма открывается', () => {
+        expect(
+            draftToForm({
+                ...card(),
+                categoryId: null,
+                materials: null,
+                socialLinks: { not: 'a list' },
+            }).links
+        ).toEqual([]);
     });
 });

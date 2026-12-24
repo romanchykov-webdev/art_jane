@@ -8,6 +8,7 @@ import {
     type ItemErrors,
     type ItemFormValues,
 } from './panel-item-form';
+import { parseDraftLinks, type SocialLinkRow } from './social-links';
 
 /**
  * Черновики (задача 37, лист `b42`): проверка того, что сохраняется
@@ -30,6 +31,11 @@ export interface ParsedDraft {
     price: number | null;
     materials: string | null;
     description: string | null;
+    /**
+     * Ссылки на публикации (задача 38) — как их ввели, неверные тоже:
+     * адрес проверяется при публикации.
+     */
+    links: SocialLinkRow[];
 }
 
 /** Черновик для карточки раздела (`b42`). */
@@ -58,6 +64,8 @@ export interface DraftRecord {
     categoryName: string | null;
     thumbnailFront: string | null;
     thumbnailBack: string | null;
+    /** Поле JSON `Draft.socialLinks`: `[{ network, url }]`. */
+    socialLinks?: unknown;
 }
 
 const shape = z.object({
@@ -74,6 +82,8 @@ const shape = z.object({
     price: z.string(),
     materials: z.string(),
     description: z.string(),
+    // Проверяет `parseDraftLinks`: только размер, не адрес.
+    links: z.unknown().optional(),
 });
 
 /** Пустое — `null`; длиннее предела — ошибка у поля. */
@@ -123,6 +133,11 @@ export function parseDraftInput(
     if (euros.ok) price = euros.cents;
     else if (euros.reason !== 'empty') errors.price = euros.reason;
 
+    // Ссылки: адрес не проверяется (решение 5 декабря), только размер.
+    // Слишком много строк форма не даёт — это вызов в обход неё.
+    const links = parseDraftLinks(values.links);
+    if (!links.ok) return { ok: false, errors: {} };
+
     if (Object.keys(errors).length > 0) return { ok: false, errors };
 
     const photo = (value: string | null) => {
@@ -140,6 +155,7 @@ export function parseDraftInput(
             price,
             materials: materials.value,
             description: description.value,
+            links: links.links,
         },
     };
 }
@@ -206,5 +222,9 @@ export function draftToForm(draft: DraftRecord): ItemFormValues {
         price: draft.price === null ? '' : centsToEuroInput(draft.price),
         materials: draft.materials ?? '',
         description: draft.description ?? '',
+        links: (() => {
+            const links = parseDraftLinks(draft.socialLinks);
+            return links.ok ? links.links : [];
+        })(),
     };
 }

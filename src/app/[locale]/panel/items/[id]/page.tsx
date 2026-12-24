@@ -16,11 +16,13 @@ import { isItemId } from '@/lib/item-photos';
 import {
     loadFormOptions,
     loadItemForEdit,
+    loadItemLinks,
     loadItemState,
 } from '@/lib/panel-item-service';
 import { prisma } from '@/lib/prisma';
 import { isReleased } from '@/lib/released';
 import { utcToRomeWall } from '@/lib/rome-time';
+import { displayUrl } from '@/lib/social-links';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,9 +58,10 @@ export default async function EditItemPage({ params }: Props) {
     if (!item) notFound();
 
     const now = new Date();
-    const [info, options, origin] = await Promise.all([
+    const [info, options, links, origin] = await Promise.all([
         loadItemState(prisma, id, now),
         loadFormOptions(prisma),
+        loadItemLinks(prisma, id),
         requestOrigin(),
     ]);
     if (!info) notFound();
@@ -88,9 +91,8 @@ export default async function EditItemPage({ params }: Props) {
             }
         >
             <ItemForm
-                // Сохранённое с сервера сбрасывает форму: в полях — то,
-                // что теперь в базе.
-                key={`${item.title}|${item.price}|${item.thumbnailFront}|${item.thumbnailBack}|${item.publishedAt.toISOString()}`}
+                // Сохранённое с сервера форма берёт сама — без пересборки,
+                // чтобы не потерять изменённое после «Сохранить».
                 mode="edit"
                 itemId={id}
                 released={released}
@@ -105,6 +107,10 @@ export default async function EditItemPage({ params }: Props) {
                     description: item.description,
                     publish: released ? 'now' : 'later',
                     releaseAt: released ? '' : utcToRomeWall(item.publishedAt),
+                    links: links.map(link => ({
+                        network: link.network,
+                        url: displayUrl(link.url),
+                    })),
                 }}
                 options={options}
             />

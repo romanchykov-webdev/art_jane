@@ -651,8 +651,12 @@ test.describe('владелец', () => {
         await expect(dialog).not.toContainText('встанет сверху');
         await dialog.getByTestId('publish-draft-confirm').click();
 
+        // Переход на страницу вещи — после записи и пересборки витрины:
+        // под нагрузкой полного прогона 5 секунд по умолчанию изредка не
+        // хватало (доводка задачи 38).
         await expect(page).toHaveURL(
-            new RegExp(`/ru/panel/items/${drafts.later}$`)
+            new RegExp(`/ru/panel/items/${drafts.later}$`),
+            { timeout: 15_000 }
         );
         await expect(page.getByText('Вещь запланирована')).toBeVisible();
         const product = await withPrisma(prisma =>

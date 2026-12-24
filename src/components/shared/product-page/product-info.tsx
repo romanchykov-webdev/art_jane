@@ -1,6 +1,6 @@
 'use client';
 
-import { Ban, Clock, Heart } from 'lucide-react';
+import { ArrowUpRight, Ban, Clock, Heart } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,7 @@ import { ProductStatus } from '@/generated/prisma';
 import { useProductActions } from '@/hooks/use-product-actions';
 import { useShopToasts } from '@/hooks/use-shop-toasts';
 import { SIMILAR_ID, getProductPageActions } from '@/lib/product-page-actions';
+import { SOCIAL_NAMES, type SocialLinkRow } from '@/lib/social-links';
 import { cn } from '@/lib/utils';
 import { StoreProduct } from '@/types/product';
 
@@ -23,6 +24,8 @@ export interface ProductInfoData {
     category?: {
         name: string;
     } | null;
+    /** «В соцсетях» (задача 38): в порядке добавления, адреса проверены. */
+    socialLinks: SocialLinkRow[];
 }
 
 interface ProductInfoProps {
@@ -37,8 +40,12 @@ interface ProductInfoProps {
  *
  * В продаже — главная «В корзину» (56) и стеклянный квадрат с сердцем той
  * же высоты. Продана и забронирована — вместо кнопки плашка с объяснением,
- * сердце остаётся рабочим: закладка — не покупка. «Хочу такую же»,
- * «Задать вопрос» и строка «В соцсетях» — шаги К7 и К8, здесь их нет.
+ * сердце остаётся рабочим: закладка — не покупка. «Хочу такую же» и
+ * «Задать вопрос» — шаг К8, здесь их нет.
+ *
+ * Строка «В соцсетях» (задача 38) — под «Тиражом»: имена сетей ссылками
+ * в новой вкладке со стрелкой, как в футере; плеер не встраивается (куки
+ * сетей, баннера согласия нет). Без ссылок строки нет, у проданной — есть.
  */
 export function ProductInfo({ product, hasSimilar }: ProductInfoProps) {
     const t = useTranslations('product');
@@ -123,6 +130,37 @@ export function ProductInfo({ product, hasSimilar }: ProductInfoProps) {
                     label={t('specs.edition')}
                     value={t('specs.editionUnique')}
                 />
+                {product.socialLinks.length > 0 && (
+                    <div
+                        data-testid="product-social"
+                        className="flex items-start justify-between gap-4 text-[13px] tracking-[0.1em] uppercase"
+                    >
+                        <dt className="flex-none leading-6 whitespace-nowrap text-t-3">
+                            {t('specs.social')}
+                        </dt>
+                        <dd className="flex min-w-0 flex-wrap justify-end gap-x-3.5 gap-y-1.5 text-base leading-6 font-semibold tracking-[0.04em] text-t-1 normal-case">
+                            {product.socialLinks.map(link => (
+                                <a
+                                    key={link.network}
+                                    href={link.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 whitespace-nowrap underline decoration-well-line underline-offset-5 outline-none hover:decoration-current focus-visible:rounded-sm focus-visible:shadow-(--focus-ring)"
+                                >
+                                    {SOCIAL_NAMES[link.network]}
+                                    <span className="sr-only">
+                                        {`, ${t('specs.newTab')}`}
+                                    </span>
+                                    <ArrowUpRight
+                                        aria-hidden="true"
+                                        className="size-3 shrink-0 text-t-3"
+                                        strokeWidth={2.2}
+                                    />
+                                </a>
+                            ))}
+                        </dd>
+                    </div>
+                )}
             </dl>
 
             {actions.kind === 'buy' ? (

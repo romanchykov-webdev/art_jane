@@ -7,6 +7,7 @@ import {
     freeProductSlug,
     isUniqueClash,
     quietly,
+    replaceSocialLinks,
     resolveCategory,
     retryOnClash,
     type ItemStorage,
@@ -182,6 +183,8 @@ export async function saveDraft(
                     ...category,
                     thumbnailFront: front,
                     thumbnailBack: back,
+                    // Как ввели, неверные тоже (задача 38, решение 5 декабря).
+                    socialLinks: data.links.map(link => ({ ...link })),
                 };
                 if (current) {
                     await tx.draft.update({ where: { id }, data: fields });
@@ -295,6 +298,8 @@ export async function publishDraft(
                         publishedAt: data.publishedAt ?? now,
                     },
                 });
+                // Ссылки — из формы, проверенные, как у новой вещи (задача 38).
+                await replaceSocialLinks(tx, id, data.links);
                 await tx.draft.delete({ where: { id } });
 
                 return {
@@ -388,6 +393,7 @@ export async function loadDraftForEdit(db: PrismaClient, id: string) {
             categoryName: true,
             thumbnailFront: true,
             thumbnailBack: true,
+            socialLinks: true,
             updatedAt: true,
         },
     });
