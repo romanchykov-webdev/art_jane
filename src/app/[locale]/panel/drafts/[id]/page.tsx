@@ -61,9 +61,8 @@ export default async function DraftPage({ params }: Props) {
             aside={<DraftAside itemId={draft.id} title={title} />}
         >
             <ItemForm
-                // Сохранённое с сервера сбрасывает форму: в полях — то,
-                // что теперь в базе.
-                key={draft.updatedAt.toISOString()}
+                // Сохранённое с сервера форма берёт сама — без пересборки,
+                // чтобы не потерять изменённое после «Сохранить».
                 mode="draft"
                 itemId={draft.id}
                 initial={draftToForm(draft)}

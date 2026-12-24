@@ -220,3 +220,86 @@ describe('после записи панель и витрина видят пр
         spy.mockRestore();
     });
 });
+
+/**
+ * Ссылки на публикации в черновике (задача 38): сохранение черновика
+ * адрес не проверяет (решение 5 декабря), только размер; публикация
+ * черновика — той же проверкой, что у новой вещи (сценарий 6).
+ */
+describe('задача 38: ссылки на публикации', () => {
+    const CHANNEL = { network: 'TIKTOK', url: 'tiktok.com/@jane.art24' };
+
+    it('сценарий 3: черновик со ссылкой на канал сохраняется как есть', async () => {
+        const result = await actions.saveDraftAction(
+            ID,
+            { ...EMPTY, links: [CHANNEL] },
+            'new'
+        );
+
+        expect(result).toEqual({ ok: true });
+        const [, , , data] = service.saveDraft.mock.calls[0]! as unknown[];
+        expect(data).toMatchObject({ links: [CHANNEL] });
+    });
+
+    it('черновик: пять строк или чужая сеть — INVALID, запись не идёт', async () => {
+        const row = (network: string) => ({ network, url: '' });
+        for (const links of [
+            [
+                row('TIKTOK'),
+                row('INSTAGRAM'),
+                row('FACEBOOK'),
+                row('YOUTUBE'),
+                row('TIKTOK'),
+            ],
+            [row('VK')],
+        ]) {
+            await expect(
+                actions.saveDraftAction(ID, { ...EMPTY, links }, 'draft')
+            ).resolves.toMatchObject({ ok: false, code: 'INVALID' });
+        }
+        expect(service.saveDraft).not.toHaveBeenCalled();
+    });
+
+    it('сценарий 6: публикация черновика со ссылкой на канал — INVALID', async () => {
+        await expect(
+            actions.publishDraftAction(ID, { ...FULL, links: [CHANNEL] })
+        ).resolves.toEqual({
+            ok: false,
+            code: 'INVALID',
+            errors: { links: ['channel'] },
+        });
+        expect(service.publishDraft).not.toHaveBeenCalled();
+        expect(revalidatePath).not.toHaveBeenCalled();
+    });
+
+    it('сценарий 7: публикация черновика — ссылки в сервис в том же порядке', async () => {
+        await actions.publishDraftAction(ID, {
+            ...FULL,
+            links: [
+                { network: 'YOUTUBE', url: 'youtu.be/aB3?si=x1y2z3' },
+                { network: 'INSTAGRAM', url: 'instagram.com/reel/C9x' },
+            ],
+        });
+
+        const [, , , data] = service.publishDraft.mock.calls[0]! as unknown[];
+        expect(data).toMatchObject({
+            links: [
+                { network: 'YOUTUBE', url: 'https://youtu.be/aB3' },
+                { network: 'INSTAGRAM', url: 'https://instagram.com/reel/C9x' },
+            ],
+        });
+    });
+
+    it('сценарий 10: без роли — отказ, со ссылками ничего не записано', async () => {
+        viewerIsAdmin.mockResolvedValue(false);
+
+        await expect(
+            actions.saveDraftAction(ID, { ...EMPTY, links: [CHANNEL] }, 'new')
+        ).resolves.toEqual({ ok: false, code: 'FORBIDDEN' });
+        await expect(
+            actions.publishDraftAction(ID, { ...FULL, links: [CHANNEL] })
+        ).resolves.toEqual({ ok: false, code: 'FORBIDDEN' });
+        expect(service.saveDraft).not.toHaveBeenCalled();
+        expect(service.publishDraft).not.toHaveBeenCalled();
+    });
+});

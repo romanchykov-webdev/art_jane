@@ -59,6 +59,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
         size: product.size,
         status: product.status,
         category: product.category,
+        socialLinks: product.socialLinks,
     };
 
     return (

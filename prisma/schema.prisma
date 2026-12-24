@@ -31,6 +31,14 @@ enum UserRole {
   ADMIN
 }
 
+// 4. СОЦСЕТИ ПУБЛИКАЦИЙ О ВЕЩИ (задача 38, лист `b41`)
+enum SocialNetwork {
+  TIKTOK
+  INSTAGRAM
+  FACEBOOK
+  YOUTUBE
+}
+
 /// ==========================================
 // 2. БИЗНЕС-МОДЕЛИ 
 // ==========================================
@@ -70,6 +78,9 @@ model Product {
   // СВЯЗИ ДЛЯ КОРЗИНЫ И ИЗБРАННОГО
   favorites          Favorite[]
   cartItems          CartItem[]
+
+  // Ссылки на публикации о вещи (задача 38): строка «В соцсетях».
+  socialLinks        ProductSocialLink[]
 
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
@@ -228,11 +239,32 @@ model Draft {
   thumbnailFront String?
   thumbnailBack  String?
 
+  // Ссылки на публикации (задача 38): `[{ network, url }]` в порядке
+  // добавления — как их ввели, неверные тоже (черновик сохраняется в любом
+  // виде). При публикации проверяются и переносятся в `ProductSocialLink`.
+  socialLinks    Json      @default("[]")
+
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
   @@index([categoryId])
   @@index([createdAt])
+}
+
+// Ссылка на публикацию о вещи (задача 38, лист `b41`, «Ссылки на
+// публикации — своя таблица»): пост или ролик именно об этой вещи, не
+// канал. Одна на сеть — уникальный индекс; `position` — порядок
+// добавления, в нём ссылки стоят на странице вещи. Адрес — уже проверенный
+// и без хвостов «Поделиться» (`src/lib/social-links.ts`).
+model ProductSocialLink {
+  id        String        @id @default(uuid())
+  productId String
+  product   Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  network   SocialNetwork
+  url       String
+  position  Int
+
+  @@unique([productId, network])
 }
 
 model SiteSettings {

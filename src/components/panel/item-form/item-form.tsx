@@ -30,6 +30,7 @@ import {
     ITEM_LIMITS,
     missingFields,
     READINESS,
+    rebaseFormValues,
     releaseProblem,
     type ItemErrorCode,
     type ItemErrors,
@@ -38,12 +39,19 @@ import {
     type ReadinessKey,
 } from '@/lib/panel-item-form';
 import { romeWallToUtc, utcToRomeWall } from '@/lib/rome-time';
+import {
+    firstLinkProblem,
+    SOCIAL_NAMES,
+    type LinkProblem,
+    type SocialNetwork,
+} from '@/lib/social-links';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 
 import { useLeaveGuard } from '../leave-guard';
 import { ChoiceList, type ChoiceOption } from './choice-list';
 import { PhotoSlot } from './photo-slot';
+import { linkFieldId, SocialStep } from './social-step';
 
 export interface FormOptions {
     categories: { id: string; name: string; count: number }[];
@@ -138,6 +146,53 @@ export function ItemForm({
     // каждой отрисовке — отрисовка обязана быть чистой.
     const [clock, setClock] = useState(() => Date.now());
 
+    // Свежее с сервера (доводка задачи 38). После «Сохранить» страница
+    // перерисовывается и приносит то, что теперь в базе. Раньше форма
+    // пересобиралась целиком (`key` страницы) и теряла выбранное после
+    // тоста: новое фото оставалось в хранилище без хозяина, следующее
+    // «Сохранить» уходило со старым. Теперь свежее ложится только на
+    // поля, которые не меняли с последнего сохранения.
+    const [served, setServed] = useState(initial);
+    if (served !== initial) {
+        setServed(initial);
+        const next = rebaseFormValues(values, saved, initial);
+        // Новая категория и свой размер заведены — теперь они в списках.
+        if (next.category?.kind === 'new') {
+            const name = next.category.name.toLocaleLowerCase('ru');
+            const known = options.categories.find(
+                c => c.name.toLocaleLowerCase('ru') === name
+            );
+            if (known) next.category = { kind: 'existing', id: known.id };
+        }
+        setFreshCategories(prev =>
+            prev.filter(
+                name =>
+                    !options.categories.some(
+                        c =>
+                            c.name.toLocaleLowerCase('ru') ===
+                            name.toLocaleLowerCase('ru')
+                    )
+            )
+        );
+        setFreshSizes(prev =>
+            prev.filter(size => !options.sizes.some(o => o.size === size))
+        );
+        // Превью меняется, только если пришло другое фото: путь только что
+        // загруженного и его адрес в базе — один файл, `blob:` остаётся.
+        setPreviews(prev => {
+            const preview = (side: PhotoSide) => {
+                const was = values[side];
+                const now = next[side];
+                if (now === was) return prev[side];
+                if (was && now?.endsWith(`/${was}`)) return prev[side];
+                return now;
+            };
+            return { front: preview('front'), back: preview('back') };
+        });
+        setValues(next);
+        setSaved(initial);
+    }
+
     // Превью `blob:` живут, пока открыта форма.
     useEffect(() => {
         const list = blobs.current;
@@ -155,6 +210,9 @@ export function ItemForm({
     };
 
     const missing = missingFields(values);
+    // Неверная ссылка запирает только «Опубликовать» (задача 38, `b41`):
+    // черновиком вещь сохраняется в любом виде.
+    const linkProblem = firstLinkProblem(values.links);
     const busy = pending || uploading.front || uploading.back;
     const releaseIssue = releaseProblem(values, new Date(clock));
     const releaseAt =
@@ -278,7 +336,7 @@ export function ItemForm({
 
     /** Кнопка заперта или дата выхода не годится — дальше не идём. */
     const canPublish = () => {
-        if (missing.length > 0 || busy) return false;
+        if (missing.length > 0 || busy || linkProblem) return false;
         const issue = releaseProblem(values, new Date());
         if (issue) {
             setClock(Date.now());
@@ -395,7 +453,7 @@ export function ItemForm({
         setNotice(message);
         if (result.code === 'INVALID' && 'errors' in result) {
             setErrors(result.errors ?? {});
-            focusFirstError(ids, result.errors ?? {});
+            focusFirstError(ids, result.errors ?? {}, values.links);
         }
     };
 
@@ -601,6 +659,14 @@ export function ItemForm({
                     />
                 </Field>
 
+                <SocialStep
+                    ids={ids}
+                    links={values.links}
+                    onChange={links => set('links', links)}
+                    h3={H3}
+                    note={NOTE}
+                />
+
                 <Publication
                     ids={ids}
                     publish={values.publish}
@@ -625,7 +691,10 @@ export function ItemForm({
                     <Button
                         type="submit"
                         disabled={
-                            missing.length > 0 || busy || releaseIssue !== null
+                            missing.length > 0 ||
+                            busy ||
+                            releaseIssue !== null ||
+                            linkProblem !== null
                         }
                         className="max-sm:w-full"
                     >
@@ -662,7 +731,11 @@ export function ItemForm({
                             {notice}
                         </p>
                     )}
-                    <Readiness missing={missing} mode={mode} />
+                    <Readiness
+                        missing={missing}
+                        mode={mode}
+                        linkProblem={linkProblem}
+                    />
                 </div>
             </fieldset>
             {mode === 'draft' && (
@@ -845,7 +918,16 @@ function Field({
  * Список готовности в подвале (`.fm-check`, `.fm-miss`): строка «Не
  * хватает…» и шесть строк в две колонки, ниже 1024 — в одну.
  */
-function Readiness({ missing, mode }: { missing: ReadinessKey[]; mode: Mode }) {
+function Readiness({
+    missing,
+    mode,
+    linkProblem,
+}: {
+    missing: ReadinessKey[];
+    mode: Mode;
+    /** Первая неверная ссылка (задача 38) — строка вместо «Всё на месте». */
+    linkProblem: { network: SocialNetwork; problem: LinkProblem } | null;
+}) {
     // У новой вещи и черновика рядом — «Сохранить черновиком» (`b41`):
     // строка напоминает, что черновиком сохранится и неполная.
     const drafts = mode !== 'edit';
@@ -853,33 +935,55 @@ function Readiness({ missing, mode }: { missing: ReadinessKey[]; mode: Mode }) {
     const b = (chunks: React.ReactNode) => (
         <b className="font-semibold text-acc-text">{chunks}</b>
     );
+    // Строка `b41` у кнопок: «Ссылка в строке TikTok — на канал…». У правки
+    // черновика нет — без «черновиком сохранится и так».
+    const linkLine = linkProblem && (
+        <p
+            data-testid="links-lock"
+            aria-live="polite"
+            className="mt-3 w-full text-[12.5px] leading-[1.5] text-t-3"
+        >
+            {t.rich(
+                `links.${drafts ? 'lockDraft' : 'lock'}.${linkProblem.problem}`,
+                { network: SOCIAL_NAMES[linkProblem.network], b }
+            )}
+        </p>
+    );
 
     return (
         <>
-            <p
-                data-testid="readiness-summary"
-                aria-live="polite"
-                className={cn(
-                    'mt-3 w-full text-[12.5px] leading-[1.5]',
-                    missing.length === 0 ? 'text-ok' : 'text-t-3'
-                )}
-            >
-                {missing.length === 0
-                    ? drafts
-                        ? t('ready')
-                        : t('readyEdit')
-                    : missing.length === 1
-                      ? t.rich(drafts ? 'missingOneDraft' : 'missingOne', {
-                            item: t(`missingGenitive.${missing[0]}`),
-                            b,
-                        })
-                      : t.rich(drafts ? 'missingManyDraft' : 'missingMany', {
-                            items: missing
-                                .map(key => t(`missingList.${key}`))
-                                .join(', '),
-                            b,
-                        })}
-            </p>
+            {missing.length === 0 && linkLine ? (
+                linkLine
+            ) : (
+                <p
+                    data-testid="readiness-summary"
+                    aria-live="polite"
+                    className={cn(
+                        'mt-3 w-full text-[12.5px] leading-[1.5]',
+                        missing.length === 0 ? 'text-ok' : 'text-t-3'
+                    )}
+                >
+                    {missing.length === 0
+                        ? drafts
+                            ? t('ready')
+                            : t('readyEdit')
+                        : missing.length === 1
+                          ? t.rich(drafts ? 'missingOneDraft' : 'missingOne', {
+                                item: t(`missingGenitive.${missing[0]}`),
+                                b,
+                            })
+                          : t.rich(
+                                drafts ? 'missingManyDraft' : 'missingMany',
+                                {
+                                    items: missing
+                                        .map(key => t(`missingList.${key}`))
+                                        .join(', '),
+                                    b,
+                                }
+                            )}
+                </p>
+            )}
+            {missing.length > 0 && linkLine}
             <ul
                 data-testid="readiness"
                 className="mt-1.5 grid w-full grid-cols-2 gap-x-8 max-lg:grid-cols-1"
@@ -930,7 +1034,11 @@ function Readiness({ missing, mode }: { missing: ReadinessKey[]; mode: Mode }) {
     );
 }
 
-function focusFirstError(prefix: string, errors: ItemErrors) {
+function focusFirstError(
+    prefix: string,
+    errors: ItemErrors,
+    links: ItemFormValues['links'] = []
+) {
     const order: ItemField[] = [
         'front',
         'back',
@@ -943,7 +1051,16 @@ function focusFirstError(prefix: string, errors: ItemErrors) {
         'releaseAt',
     ];
     const first = order.find(name => errors[name]);
-    if (first) document.getElementById(`${prefix}-${first}`)?.focus();
+    if (first) {
+        document.getElementById(`${prefix}-${first}`)?.focus();
+        return;
+    }
+    const link = errors.links?.findIndex(error => error !== null) ?? -1;
+    if (link >= 0 && links[link]) {
+        document
+            .getElementById(linkFieldId(prefix, links[link].network))
+            ?.focus();
+    }
 }
 
 type Translate = ReturnType<typeof useTranslations<'panel.form'>>;
@@ -968,8 +1085,8 @@ function romeClock(date: Date): string {
 }
 
 /**
- * Шаг «4. Публикация» (`b41`, шаг 6 листа; номер — по нынешнему числу
- * шагов формы): «Опубликовать сразу» и «Отложить до даты», поле даты и
+ * Шаг «5. Публикация» (`b41`, шаг 6 листа; номер — по нынешнему числу
+ * шагов формы: съёмки 360° пока нет, задача 39): «Опубликовать сразу» и «Отложить до даты», поле даты и
  * времени выхода оживает при «отложить». Время — римское при любом поясе
  * браузера: значение поля читается как время Рима (`rome-time.ts`).
  * Пункта «Оставить черновиком» нет (решение владельца 23 декабря,

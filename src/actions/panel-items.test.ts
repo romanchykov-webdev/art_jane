@@ -235,3 +235,107 @@ describe('задача 36: дата выхода', () => {
         expect(revalidatePath).not.toHaveBeenCalled();
     });
 });
+
+/**
+ * Ссылки на публикации (задача 38, сценарии 6 и 10) идут теми же
+ * экшенами, «Опубликовать» и «Сохранить»: на прямой вызов сервер
+ * проверяет набор той же функцией, что форма, и отказывает с ошибкой у
+ * строки — запись не идёт.
+ */
+describe('задача 38: ссылки на публикации', () => {
+    const TIKTOK = { network: 'TIKTOK', url: 'vm.tiktok.com/ZNd8Jw2aQ' };
+    const refused = (links: unknown[]) =>
+        [
+            [
+                'publishItemAction',
+                () => actions.publishItemAction(ID, { ...INPUT, links }),
+            ],
+            [
+                'saveItemAction',
+                () => actions.saveItemAction(ID, { ...INPUT, links }),
+            ],
+        ] as const;
+
+    it.each([
+        [
+            'ссылка на канал',
+            [{ network: 'TIKTOK', url: 'tiktok.com/@jane' }],
+            ['channel'],
+        ],
+        [
+            'ссылка не той сети',
+            [{ network: 'INSTAGRAM', url: 'youtu.be/aB3' }],
+            ['network'],
+        ],
+        ['две строки одной сети', [TIKTOK, TIKTOK], [null, 'duplicate']],
+        [
+            'неизвестная сеть',
+            [{ network: 'VK', url: 'vk.com/video1' }],
+            ['unknown'],
+        ],
+    ])(
+        'сценарий 6: %s — INVALID у строки, ничего не записано',
+        async (_, links, errors) => {
+            for (const [, call] of refused(links)) {
+                await expect(call()).resolves.toEqual({
+                    ok: false,
+                    code: 'INVALID',
+                    errors: { links: errors },
+                });
+            }
+            expect(service.publishItem).not.toHaveBeenCalled();
+            expect(service.updateItem).not.toHaveBeenCalled();
+            expect(revalidatePath).not.toHaveBeenCalled();
+        }
+    );
+
+    it('сценарий 6: пять строк — INVALID, ничего не записано', async () => {
+        const five = [
+            TIKTOK,
+            { network: 'INSTAGRAM', url: 'instagram.com/p/a' },
+            { network: 'FACEBOOK', url: 'fb.watch/a' },
+            { network: 'YOUTUBE', url: 'youtu.be/a' },
+            { network: 'YOUTUBE', url: 'youtu.be/b' },
+        ];
+        for (const [, call] of refused(five)) {
+            await expect(call()).resolves.toMatchObject({
+                ok: false,
+                code: 'INVALID',
+            });
+        }
+        expect(service.publishItem).not.toHaveBeenCalled();
+        expect(service.updateItem).not.toHaveBeenCalled();
+    });
+
+    it('сценарий 6: хвост в ссылке — в сервис уходит без хвоста', async () => {
+        await actions.publishItemAction(ID, {
+            ...INPUT,
+            links: [
+                {
+                    network: 'TIKTOK',
+                    url: 'https://vm.tiktok.com/ZNd8Jw2aQ/?_t=ZN-8sX&_r=1',
+                },
+            ],
+        });
+
+        const [, , , data] = service.publishItem.mock.calls[0]! as unknown[];
+        expect(data).toMatchObject({
+            links: [
+                { network: 'TIKTOK', url: 'https://vm.tiktok.com/ZNd8Jw2aQ/' },
+            ],
+        });
+    });
+
+    it('сценарий 10: без роли — отказ и со ссылками, ничего не записано', async () => {
+        viewerIsAdmin.mockResolvedValue(false);
+
+        for (const [, call] of refused([TIKTOK])) {
+            await expect(call()).resolves.toEqual({
+                ok: false,
+                code: 'FORBIDDEN',
+            });
+        }
+        expect(service.publishItem).not.toHaveBeenCalled();
+        expect(service.updateItem).not.toHaveBeenCalled();
+    });
+});

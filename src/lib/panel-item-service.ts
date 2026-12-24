@@ -4,6 +4,7 @@ import { isOwnPhotoPath, itemFolder } from './item-photos';
 import type { CategoryChoice, ParsedItem } from './panel-item-form';
 import { itemState, type PanelItemState } from './panel-items';
 import { toSlug, withSuffix } from './slug';
+import type { SocialLinkRow } from './social-links';
 
 /**
  * Запись вещи из формы панели (задача 35, лист `b41`) — без экрана и без
@@ -136,6 +137,28 @@ function fields(data: ParsedItem) {
     };
 }
 
+/**
+ * Ссылки на публикации (задача 38, п. 4) — в той же транзакции, что вещь:
+ * набор заменяется целиком, порядок — как в форме (`position`). Ссылки уже
+ * проверены и без хвостов (`parseItemInput` → `parseSocialLinks`).
+ */
+export async function replaceSocialLinks(
+    tx: Tx,
+    productId: string,
+    links: readonly SocialLinkRow[]
+) {
+    await tx.productSocialLink.deleteMany({ where: { productId } });
+    if (links.length === 0) return;
+    await tx.productSocialLink.createMany({
+        data: links.map((link, position) => ({
+            productId,
+            network: link.network,
+            url: link.url,
+            position,
+        })),
+    });
+}
+
 /** Удаление файлов — после записи и без отказа: файл-сирота не беда. */
 export async function quietly(label: string, run: () => Promise<void>) {
     try {
@@ -194,6 +217,7 @@ export async function publishItem(
                         publishedAt: data.publishedAt ?? now,
                     },
                 });
+                await replaceSocialLinks(tx, id, data.links);
                 return { ok: true, slug } as const;
             })
         );
@@ -286,6 +310,7 @@ export async function updateItem(
                     publishedAt,
                 },
             });
+            await replaceSocialLinks(tx, id, data.links);
             return { ok: true, slug: current.slug };
         })
     );
@@ -603,6 +628,21 @@ export async function loadItemForEdit(db: PrismaClient, id: string) {
             thumbnailBack: true,
             publishedAt: true,
         },
+    });
+}
+
+/**
+ * Ссылки на публикации для формы правки (задача 38), в порядке
+ * добавления. Отдельным запросом, а не связью в `loadItemForEdit`:
+ * страница читает его параллельно с остальным — связь добавила бы ещё
+ * один последовательный поход в базу, и форма после «Сохранить»
+ * обновлялась бы дольше.
+ */
+export function loadItemLinks(db: PrismaClient, id: string) {
+    return db.productSocialLink.findMany({
+        where: { productId: id },
+        orderBy: { position: 'asc' },
+        select: { network: true, url: true },
     });
 }
 
