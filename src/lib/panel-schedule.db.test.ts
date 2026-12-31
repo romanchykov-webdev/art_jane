@@ -44,6 +44,7 @@ const storage: ItemStorage = {
     pathOf: url => storagePathOf(url, BASE),
     remove: async () => {},
     removeFolder: async () => {},
+    list: async () => [],
 };
 
 function parsed(id: string, over: Partial<ParsedItem> = {}): ParsedItem {
@@ -58,6 +59,7 @@ function parsed(id: string, over: Partial<ParsedItem> = {}): ParsedItem {
         description: 'Вещь для теста даты выхода.',
         publishedAt: null,
         links: [],
+        spin: null,
         ...over,
     };
 }

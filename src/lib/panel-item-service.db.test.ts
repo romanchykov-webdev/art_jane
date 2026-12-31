@@ -58,6 +58,7 @@ function fakeStorage() {
         removeFolder: async folder => {
             folders.push(folder);
         },
+        list: async () => [],
     };
     return { storage, removed, folders };
 }
@@ -86,6 +87,7 @@ function item(id: string, over: Partial<ParsedItem> = {}): ParsedItem {
         description: 'Вещь для теста формы.',
         publishedAt: null,
         links: [],
+        spin: null,
         ...over,
     };
 }

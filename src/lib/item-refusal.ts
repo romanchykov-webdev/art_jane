@@ -33,6 +33,9 @@ const KEYS: Record<FormRefusal, string> = {
     PAYING: 'refusal.paying',
     // Черновик опубликовали или удалили в другой вкладке (задача 37).
     GONE: 'refusal.gone',
+    // Съёмка 360° не этой вещи или лежит не целиком (задача 39).
+    BAD_SPIN: 'refusal.badSpin',
+    SPIN_MISSING: 'refusal.spinMissing',
 };
 
 export function refusalKey(code: FormRefusal): string {

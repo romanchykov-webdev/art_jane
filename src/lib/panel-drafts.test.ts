@@ -51,6 +51,7 @@ describe('сценарий 1: черновиком сохраняется люб
                 materials: null,
                 description: null,
                 links: [],
+                spin: null,
             },
         });
     });
@@ -310,5 +311,55 @@ describe('задача 38: ссылки на публикации в черно�
                 socialLinks: { not: 'a list' },
             }).links
         ).toEqual([]);
+    });
+});
+
+/**
+ * Съёмка в черновике (задача 39, п. 6): черновик хранит только
+ * загруженную целиком съёмку — форма присылает её папкой и числом кадров
+ * или `null`; в форму черновик возвращает её тем же видом.
+ */
+describe('задача 39: съёмка в черновике', () => {
+    const SPIN = { folder: `shop/${ID}/360-a1`, frames: 12 };
+
+    it('загруженная съёмка уходит в черновик', () => {
+        const parsed = parseDraftInput(form({ spin: SPIN }));
+        expect(parsed.ok && parsed.data.spin).toEqual(SPIN);
+    });
+
+    it('без съёмки — null', () => {
+        const parsed = parseDraftInput(form());
+        expect(parsed.ok && parsed.data.spin).toBeNull();
+    });
+
+    it('съёмка не того вида — отказ разбора', () => {
+        expect(
+            parseDraftInput(form({ spin: { folder: 1, frames: 12 } as never }))
+                .ok
+        ).toBe(false);
+    });
+
+    it('черновик со съёмкой — в форме папка и число кадров', () => {
+        expect(
+            draftToForm({
+                ...card(),
+                categoryId: null,
+                materials: null,
+                sequenceFolder: SPIN.folder,
+                sequenceFrameCount: 12,
+            }).spin
+        ).toEqual(SPIN);
+    });
+
+    it('пустая папка черновика — съёмки нет', () => {
+        expect(
+            draftToForm({
+                ...card(),
+                categoryId: null,
+                materials: null,
+                sequenceFolder: '',
+                sequenceFrameCount: 0,
+            }).spin
+        ).toBeNull();
     });
 });

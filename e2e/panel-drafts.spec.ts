@@ -645,8 +645,11 @@ test.describe('владелец', () => {
         await page.getByRole('button', { name: 'Опубликовать' }).click();
 
         const dialog = page.getByTestId('publish-draft-dialog');
+        // Год — когда дата выхода (по умолчанию завтра) в другом году,
+        // чем сегодня: 31 декабря окно пишет «1 янв 2027 в 10:00»
+        // (`releaseParts`; доводка задачи 39).
         await expect(dialog).toContainText(
-            /Выйдет на витрину \d+ \S+ в 10:00 — сама, до этого покупатели её не увидят/
+            /Выйдет на витрину \d+ \S+( \d{4})? в 10:00 — сама, до этого покупатели её не увидят/
         );
         await expect(dialog).not.toContainText('встанет сверху');
         await dialog.getByTestId('publish-draft-confirm').click();

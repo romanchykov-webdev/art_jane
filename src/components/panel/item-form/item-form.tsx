@@ -2,7 +2,14 @@
 
 import { Check, Loader2 } from 'lucide-react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { useEffect, useId, useRef, useState, useTransition } from 'react';
+import {
+    Fragment,
+    useEffect,
+    useId,
+    useRef,
+    useState,
+    useTransition,
+} from 'react';
 import { toast } from 'sonner';
 
 import { publishDraftAction, saveDraftAction } from '@/actions/panel-drafts';
@@ -20,7 +27,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { useRouter } from '@/i18n/navigation';
-import { compressPhoto, isPhotoFile } from '@/lib/compress-photo';
+import { compressPhoto, photoProblem } from '@/lib/compress-photo';
 import { refusalKey } from '@/lib/item-refusal';
 import { parseEuros } from '@/lib/euro-price';
 import { PHOTO_BUCKET, type PhotoSide } from '@/lib/item-photos';
@@ -40,6 +47,12 @@ import {
 } from '@/lib/panel-item-form';
 import { romeWallToUtc, utcToRomeWall } from '@/lib/rome-time';
 import {
+    spinGate,
+    spinHoldsPage,
+    type SpinLock,
+    type SpinNode,
+} from '@/lib/spin-node';
+import {
     firstLinkProblem,
     SOCIAL_NAMES,
     type LinkProblem,
@@ -52,6 +65,8 @@ import { useLeaveGuard } from '../leave-guard';
 import { ChoiceList, type ChoiceOption } from './choice-list';
 import { PhotoSlot } from './photo-slot';
 import { linkFieldId, SocialStep } from './social-step';
+import { SpinStep } from './spin-step';
+import { useSpin } from './use-spin';
 
 export interface FormOptions {
     categories: { id: string; name: string; count: number }[];
@@ -75,6 +90,11 @@ interface Props {
      * витрины — под полем об этом строка (задача 36).
      */
     released?: boolean;
+    /**
+     * Вес съёмки 360°, что уже лежит у вещи или черновика, — для строки
+     * «Съёмка на месте: …, … МБ» (задача 39). `null` — не знаем.
+     */
+    spinBytes?: number | null;
 }
 
 const NEW_KEY = 'new:';
@@ -94,6 +114,12 @@ const NEW_KEY = 'new:';
  * черновика «Опубликовать» сначала спрашивает «Опубликовать вещь?».
  * Несохранённое в форме — переход по ссылкам панели и закрытие вкладки
  * спрашивают «Уйти без сохранения?» (`leave-guard.tsx`).
+ *
+ * **Съёмка 360°** (задача 39, `b41`): узел живёт в `useSpin`; в значения
+ * формы попадает только загруженная целиком. Пока идут сжатие или
+ * загрузка, заперты обе кнопки; начатая и не догруженная запирает только
+ * «Опубликовать» (у правки — «Сохранить»), со строкой у кнопок. Уход со
+ * страницы, пока узел в работе, спрашивает «Уйти без сохранения?».
  */
 export function ItemForm({
     mode,
@@ -101,6 +127,7 @@ export function ItemForm({
     initial,
     options,
     released = false,
+    spinBytes = null,
 }: Props) {
     // id — на всю жизнь формы. Страница новой вещи заводит его на сервере,
     // а перерисовка страницы (`router.refresh()` после слияния гостевых
@@ -135,7 +162,16 @@ export function ItemForm({
     const [pending, startTransition] = useTransition();
     /** Что сейчас сохранено: отличие от него — несохранённое. */
     const [saved, setSaved] = useState<ItemFormValues>(initial);
-    const release = useLeaveGuard(!sameValues(values, saved));
+    const spin = useSpin({
+        itemId,
+        value: values.spin,
+        bytes: spinBytes,
+        onPlaced: next => set('spin', next),
+    });
+    const gate = spinGate(spin.node);
+    const release = useLeaveGuard(
+        !sameValues(values, saved) || spinHoldsPage(spin.node)
+    );
     /** Окно «Опубликовать вещь?» у черновика (`b42`). */
     const [confirming, setConfirming] = useState(false);
     const drafts = mode !== 'edit';
@@ -214,6 +250,8 @@ export function ItemForm({
     // черновиком вещь сохраняется в любом виде.
     const linkProblem = firstLinkProblem(values.links);
     const busy = pending || uploading.front || uploading.back;
+    /** «Опубликовать» / «Сохранить» заперта узлом съёмки. */
+    const spinLocked = gate.publish !== null;
     const releaseIssue = releaseProblem(values, new Date(clock));
     const releaseAt =
         values.publish === 'later' ? romeWallToUtc(values.releaseAt) : null;
@@ -236,9 +274,14 @@ export function ItemForm({
     };
 
     const upload = async (side: PhotoSide, file: File) => {
-        if (!isPhotoFile(file)) {
-            toast.error(t('photo.notImage'));
-            setNotice(t('photo.notImage'));
+        const problem = photoProblem(file);
+        if (problem) {
+            const text =
+                problem === 'heic'
+                    ? t('photo.heic', { name: file.name })
+                    : t('photo.notImage');
+            toast.error(text);
+            setNotice(text);
             return;
         }
         setUploading(prev => ({ ...prev, [side]: true }));
@@ -336,7 +379,9 @@ export function ItemForm({
 
     /** Кнопка заперта или дата выхода не годится — дальше не идём. */
     const canPublish = () => {
-        if (missing.length > 0 || busy || linkProblem) return false;
+        if (missing.length > 0 || busy || linkProblem || spinLocked) {
+            return false;
+        }
         const issue = releaseProblem(values, new Date());
         if (issue) {
             setClock(Date.now());
@@ -408,7 +453,7 @@ export function ItemForm({
      * на месте.
      */
     const saveDraft = () => {
-        if (busy) return;
+        if (busy || gate.save) return;
         if (priceError) {
             setErrors(prev => ({ ...prev, price: priceError }));
             focusFirstError(ids, { price: priceError });
@@ -659,6 +704,16 @@ export function ItemForm({
                     />
                 </Field>
 
+                <SpinStep
+                    node={spin.node}
+                    error={spin.error}
+                    h3={H3}
+                    onChoose={spin.choose}
+                    onUpload={spin.upload}
+                    onRetry={spin.retry}
+                    onRemove={spin.remove}
+                />
+
                 <SocialStep
                     ids={ids}
                     links={values.links}
@@ -694,7 +749,8 @@ export function ItemForm({
                             missing.length > 0 ||
                             busy ||
                             releaseIssue !== null ||
-                            linkProblem !== null
+                            linkProblem !== null ||
+                            spinLocked
                         }
                         className="max-sm:w-full"
                     >
@@ -714,7 +770,7 @@ export function ItemForm({
                         <Button
                             type="button"
                             variant="outline"
-                            disabled={busy}
+                            disabled={busy || gate.save}
                             onClick={saveDraft}
                             data-testid="save-draft"
                             className="max-sm:w-full"
@@ -735,6 +791,8 @@ export function ItemForm({
                         missing={missing}
                         mode={mode}
                         linkProblem={linkProblem}
+                        spin={spin.node}
+                        spinLock={gate.publish}
                     />
                 </div>
             </fieldset>
@@ -747,6 +805,7 @@ export function ItemForm({
                         categoryOptions.find(o => o.key === categoryKey)
                             ?.label ?? ''
                     }
+                    withSpin={values.spin !== null}
                     releaseAt={releaseAt}
                     onOpenChange={open => !pending && setConfirming(open)}
                     onConfirm={publish}
@@ -765,14 +824,15 @@ function sameValues(a: ItemFormValues, b: ItemFormValues): boolean {
  * «Опубликовать вещь?» (`b42`, `.dr-confirm`): публикация черновика —
  * переход, и шаг стоит показать словами. При «Отложить до даты» вместо
  * «встанет сверху» — когда вещь выйдет (текст утверждён владельцем
- * 23 декабря). Съёмки 360° пока нет (задача 39) — в последней строке
- * только фотографии.
+ * 23 декабря). Со съёмкой 360° последняя строка — «Фотографии и съёмка
+ * останутся…» (`b42`, задача 39), без неё — только фотографии.
  */
 function PublishDraftDialog({
     open,
     pending,
     values,
     category,
+    withSpin,
     releaseAt,
     onOpenChange,
     onConfirm,
@@ -781,6 +841,7 @@ function PublishDraftDialog({
     pending: boolean;
     values: ItemFormValues;
     category: string;
+    withSpin: boolean;
     releaseAt: Date | null;
     onOpenChange: (open: boolean) => void;
     onConfirm: () => void;
@@ -795,7 +856,7 @@ function PublishDraftDialog({
             ? t('later', releaseParts(releaseAt, new Date(), locale))
             : t('top'),
         t('leaves'),
-        t('photos'),
+        withSpin ? t('photosSpin') : t('photos'),
     ];
 
     return (
@@ -922,11 +983,16 @@ function Readiness({
     missing,
     mode,
     linkProblem,
+    spin,
+    spinLock,
 }: {
     missing: ReadinessKey[];
     mode: Mode;
     /** Первая неверная ссылка (задача 38) — строка вместо «Всё на месте». */
     linkProblem: { network: SocialNetwork; problem: LinkProblem } | null;
+    /** Узел съёмки 360° (задача 39): строка списка и строка у кнопок. */
+    spin: SpinNode;
+    spinLock: SpinLock | null;
 }) {
     // У новой вещи и черновика рядом — «Сохранить черновиком» (`b41`):
     // строка напоминает, что черновиком сохранится и неполная.
@@ -950,9 +1016,22 @@ function Readiness({
         </p>
     );
 
+    // Строка у кнопок, пока узел съёмки запирает «Опубликовать» (`b41`,
+    // «Кнопка публикации под замком»; решения владельца 24 декабря).
+    const spinLine = spinLock && (
+        <p
+            data-testid="spin-lock"
+            aria-live="polite"
+            className="mt-3 w-full text-[12.5px] leading-[1.5] text-t-3 [&_b]:font-semibold [&_b]:text-acc-text"
+        >
+            {spinLockText(t, spin, spinLock, drafts, b)}
+        </p>
+    );
+
     return (
         <>
-            {missing.length === 0 && linkLine ? (
+            {spinLine}
+            {missing.length === 0 && (linkLine || spinLine) ? (
                 linkLine
             ) : (
                 <p
@@ -990,7 +1069,7 @@ function Readiness({
             >
                 {READINESS.map(key => {
                     const done = !missing.includes(key);
-                    return (
+                    const row = (
                         <li
                             key={key}
                             data-done={done}
@@ -1017,6 +1096,16 @@ function Readiness({
                             )}
                         </li>
                     );
+                    // «Съёмка 360°» — между «Названием» и «Категорией и
+                    // размером», как на `b41`.
+                    return key === 'title' ? (
+                        <Fragment key={key}>
+                            {row}
+                            <SpinRow node={spin} />
+                        </Fragment>
+                    ) : (
+                        row
+                    );
                 })}
                 {drafts && (
                     <li
@@ -1032,6 +1121,58 @@ function Readiness({
             </ul>
         </>
     );
+}
+
+/** Строка «Съёмка 360°» списка готовности (`b41`, `.fm-line`). */
+function SpinRow({ node }: { node: SpinNode }) {
+    const t = useTranslations('panel.form.readiness');
+    const value =
+        node.kind === 'placed' ? (
+            <span className="text-[13.5px] font-medium text-t-1 tabular-nums">
+                {t('spinFrames', { count: node.frames })}
+            </span>
+        ) : node.kind === 'off' ? (
+            <span className="text-[12.5px] text-t-3">{t('spinOff')}</span>
+        ) : (
+            <span className="text-[12.5px] font-semibold text-acc-text">
+                {node.kind === 'selected'
+                    ? t('spinSelected')
+                    : node.kind === 'failed'
+                      ? t('spinFailed')
+                      : t('spinBusy')}
+            </span>
+        );
+    return (
+        <li
+            data-testid="readiness-spin"
+            data-state={node.kind}
+            className="flex items-center justify-between gap-3 border-b border-well-line py-2.25 text-[13.5px] text-t-2"
+        >
+            <span>{t('spin')}</span>
+            {value}
+        </li>
+    );
+}
+
+function spinLockText(
+    t: Translate,
+    node: SpinNode,
+    lock: SpinLock,
+    drafts: boolean,
+    b: (chunks: React.ReactNode) => React.ReactNode
+): React.ReactNode {
+    switch (lock) {
+        case 'compressing':
+        case 'uploading': {
+            const { done, total } =
+                node.kind === lock ? node : { done: 0, total: 0 };
+            return t.rich(`spin.lock.${lock}`, { done, total, b });
+        }
+        case 'failed':
+            return t(drafts ? 'spin.lock.failedDraft' : 'spin.lock.failed');
+        case 'selected':
+            return t(drafts ? 'spin.lock.selectedDraft' : 'spin.lock.selected');
+    }
 }
 
 function focusFirstError(
@@ -1085,9 +1226,8 @@ function romeClock(date: Date): string {
 }
 
 /**
- * Шаг «5. Публикация» (`b41`, шаг 6 листа; номер — по нынешнему числу
- * шагов формы: съёмки 360° пока нет, задача 39): «Опубликовать сразу» и «Отложить до даты», поле даты и
- * времени выхода оживает при «отложить». Время — римское при любом поясе
+ * Шаг «6. Публикация» (`b41`): «Опубликовать сразу» и «Отложить до
+ * даты», поле даты и времени выхода оживает при «отложить». Время — римское при любом поясе
  * браузера: значение поля читается как время Рима (`rome-time.ts`).
  * Пункта «Оставить черновиком» нет (решение владельца 23 декабря,
  * задача 37): это дубль кнопки «Сохранить черновиком» в подвале.

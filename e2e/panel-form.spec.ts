@@ -532,6 +532,52 @@ test.describe('владелец', () => {
         await expect(publish).toBeDisabled();
     });
 
+    /**
+     * Решение владельца по доводке задачи 39 (24 декабря): фото лица и
+     * спины в HEIC браузер не подготовит — отказ до сжатия, с именем файла
+     * и советом, тост и строка у кнопок, ничего не отправлено. Раньше —
+     * общее «Не удалось загрузить фото. Попробуйте ещё раз» после сжатия.
+     */
+    test('фото лица и спины в HEIC — отказ до сжатия, ничего не отправлено', async ({
+        page,
+    }) => {
+        const sent: string[] = [];
+        page.on('request', request => {
+            if (request.url().includes('/storage/v1/object/')) {
+                sent.push(request.url());
+            }
+        });
+        await page.goto('/ru/panel/items/new');
+        await expect(form(page)).toBeVisible();
+        const refusal = page.getByTestId('form-refusal');
+        const toasts = page.locator(
+            '[data-sonner-toast]:not([data-removed="true"])'
+        );
+
+        for (const [side, slotId, name] of [
+            ['Лицо', 'photo-slot-front', 'IMG_0001.HEIC'],
+            ['Спина', 'photo-slot-back', 'IMG_0002.heif'],
+        ] as const) {
+            const text = `«${name}» — HEIC. Фото в формате HEIC браузер не открывает — сохраните его как JPEG (на iPhone: Настройки → Камера → Форматы → «Наиболее совместимый»).`;
+            await page.getByLabel(`Фотография: ${side}`).setInputFiles({
+                name,
+                mimeType: name.endsWith('heif') ? 'image/heif' : 'image/heic',
+                buffer: Buffer.from('не фото'),
+            });
+            await expect(refusal).toHaveText(text);
+            await expect(refusal).toHaveAttribute('role', 'alert');
+            await expect(toasts.filter({ hasText: text })).toHaveCount(1);
+            await expect(page.getByTestId(slotId)).not.toHaveAttribute(
+                'data-filled',
+                'true'
+            );
+        }
+        await expect(
+            page.getByText('Не удалось загрузить фото. Попробуйте ещё раз.')
+        ).toHaveCount(0);
+        expect(sent).toEqual([]);
+    });
+
     test('сценарии 1 и 3: новая вещь в новой категории — сразу на витрине', async ({
         page,
     }) => {

@@ -26,6 +26,14 @@ import {
     type UpdateCode,
 } from '@/lib/panel-item-service';
 import { prisma } from '@/lib/prisma';
+import { SPIN_BATCH, type SpinTicket } from '@/lib/spin-upload';
+import {
+    framePath,
+    isOwnSpinFolder,
+    isSpinSet,
+    newSpinFolder,
+    SPIN_MAX_FRAMES,
+} from '@/lib/three-sixty';
 
 /**
  * Экшены формы вещи панели (задача 35, лист `b41`).
@@ -45,6 +53,9 @@ type Refusal = { ok: false; code: 'FORBIDDEN' | 'INVALID' | 'INTERNAL' };
 type Invalid = { ok: false; code: 'INVALID'; errors: ItemErrors };
 
 export type UploadTicket = { ok: true; path: string; token: string } | Refusal;
+export type SpinTickets =
+    | { ok: true; folder: string; tickets: SpinTicket[] }
+    | Refusal;
 export type PublishResult =
     | { ok: true; slug: string }
     | Refusal
@@ -99,6 +110,69 @@ export async function requestPhotoUpload(
         return { ok: true, ...ticket };
     } catch (error) {
         return failed(`ссылка на загрузку ${path}`, error);
+    }
+}
+
+/**
+ * Ссылки на загрузку съёмки 360° — пачкой (задача 39, п. 3; сценарии 6 и
+ * 11). Клиент называет только набор и номер кадра; путь —
+ * `shop/<id>/360-<хвост>/<набор>/<NNN>.webp` — строит сервер. Первая
+ * пачка (`folder` — `null`) заводит папку, своя у каждой загрузки;
+ * следующие — в неё же, и только если она этой вещи и того вида, что
+ * выдаёт сервер. Пачка — до `SPIN_BATCH` файлов, без повторов.
+ */
+export async function requestSpinUpload(
+    itemId: string,
+    folder: string | null,
+    files: { set: string; frame: number }[]
+): Promise<SpinTickets> {
+    if (!(await viewerIsAdmin())) return FORBIDDEN;
+    if (!isItemId(itemId)) return INVALID;
+    if (folder !== null && !isOwnSpinFolder(itemId, folder)) return INVALID;
+    if (
+        !Array.isArray(files) ||
+        files.length === 0 ||
+        files.length > SPIN_BATCH
+    ) {
+        return INVALID;
+    }
+    const keys = new Set<string>();
+    for (const file of files) {
+        if (
+            !file ||
+            !isSpinSet(file.set) ||
+            !Number.isInteger(file.frame) ||
+            file.frame < 1 ||
+            file.frame > SPIN_MAX_FRAMES
+        ) {
+            return INVALID;
+        }
+        const key = `${file.set}/${file.frame}`;
+        if (keys.has(key)) return INVALID;
+        keys.add(key);
+    }
+
+    const target =
+        folder ?? newSpinFolder(itemId, randomBytes(6).toString('hex'));
+    const listed = files.map(file => ({
+        set: file.set as SpinTicket['set'],
+        frame: file.frame,
+        path: framePath(target, file.set as SpinTicket['set'], file.frame),
+    }));
+    try {
+        const signed = await itemStorage().signUploads(
+            listed.map(file => file.path)
+        );
+        return {
+            ok: true,
+            folder: target,
+            tickets: listed.map((file, index) => ({
+                ...file,
+                token: signed[index]!.token,
+            })),
+        };
+    } catch (error) {
+        return failed(`ссылки на съёмку ${target}`, error);
     }
 }
 

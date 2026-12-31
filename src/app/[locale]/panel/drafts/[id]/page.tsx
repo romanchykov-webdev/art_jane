@@ -10,7 +10,8 @@ import { requireAdmin, viewerIsAdmin } from '@/lib/admin';
 import { isItemId } from '@/lib/item-photos';
 import { loadDraftForEdit } from '@/lib/panel-draft-service';
 import { draftToForm } from '@/lib/panel-drafts';
-import { loadFormOptions } from '@/lib/panel-item-service';
+import { itemStorage } from '@/lib/item-storage';
+import { loadFormOptions, spinBytes } from '@/lib/panel-item-service';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
@@ -54,6 +55,11 @@ export default async function DraftPage({ params }: Props) {
     ]);
     if (!draft) notFound();
     const title = draft.title ?? t('noTitle');
+    const initial = draftToForm(draft);
+    // Вес съёмки — для строки «Съёмка на месте: …, … МБ» (задача 39).
+    const bytes = initial.spin
+        ? await spinBytes(itemStorage(), initial.spin.folder)
+        : null;
 
     return (
         <ItemPage
@@ -65,7 +71,8 @@ export default async function DraftPage({ params }: Props) {
                 // чтобы не потерять изменённое после «Сохранить».
                 mode="draft"
                 itemId={draft.id}
-                initial={draftToForm(draft)}
+                initial={initial}
+                spinBytes={bytes}
                 options={options}
             />
         </ItemPage>

@@ -1,6 +1,11 @@
 import { supabase } from './supabase';
 
-export type StorageFolder = 'sequence' | 'products' | 'thumbnails';
+/**
+ * Папка кадров в бакете — любой путь: общая съёмка сида `sequence` или
+ * своя папка съёмки вещи `shop/<id>/360-<хвост>` из панели (задача 39).
+ * Внутри — `<desktop|tablet|mobile>/<NNN>.webp`.
+ */
+export type StorageFolder = string;
 export type DeviceBreakpoint = 'desktop' | 'tablet' | 'mobile';
 
 if (!process.env.NEXT_PUBLIC_SUPABASE_URL) {

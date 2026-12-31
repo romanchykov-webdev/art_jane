@@ -49,6 +49,7 @@ const storage: ItemStorage = {
     pathOf: url => storagePathOf(url, BASE),
     remove: async () => {},
     removeFolder: async () => {},
+    list: async () => [],
 };
 
 const tag = randomBytes(3).toString('hex');
