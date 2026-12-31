@@ -172,7 +172,7 @@ test.describe('страница товара', () => {
 test.describe('сценарий 6: кнопки карточки', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test('в ряду каталога кнопки на одной высоте у низа карточки, корзина и сердце поровну', async ({
+    test('в ряду каталога кнопки на одной высоте у низа карточки, сердце — круг 44, корзина на остальное', async ({
         page,
     }) => {
         await page.goto(`/ru/shop?category=${shop.category.slug}`);
@@ -209,11 +209,14 @@ test.describe('сценарий 6: кнопки карточки', () => {
                 ),
                 label
             ).toBeLessThanOrEqual(1);
-            // Корзина (или подпись статуса) и сердце — по половине.
-            expect(
-                Math.abs(c.left.width - c.heart.width),
-                label
-            ).toBeLessThanOrEqual(1);
+            // Решение 31 декабря (задача 44): сердце — круг 44 × 44,
+            // корзина (или подпись статуса) — на всё остальное, через 8 px.
+            expect(c.heart.width, label).toBeCloseTo(44, 0);
+            expect(c.heart.x - (c.left.x + c.left.width), label).toBeCloseTo(
+                8,
+                0
+            );
+            expect(c.left.width, label).toBeGreaterThan(c.heart.width * 2);
         }
     });
 });
