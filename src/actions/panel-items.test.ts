@@ -26,13 +26,18 @@ const service = {
 vi.mock('@/lib/panel-item-service', () => service);
 
 const signUpload = vi.fn(async (path: string) => ({ path, token: 'tok' }));
+const signUploads = vi.fn(async (paths: string[]) =>
+    paths.map(path => ({ path, token: `tok:${path}` }))
+);
 vi.mock('@/lib/item-storage', () => ({
     itemStorage: () => ({
         publicUrl: (path: string) => `https://cdn.test/${path}`,
         pathOf: () => null,
         remove: vi.fn(),
         removeFolder: vi.fn(),
+        list: vi.fn(async () => []),
         signUpload,
+        signUploads,
     }),
 }));
 vi.mock('@/lib/stripe', () => ({
@@ -58,6 +63,8 @@ const INPUT = {
 /** Все экшены формы — каждый должен быть под замком. */
 const calls: Record<string, () => Promise<unknown>> = {
     requestPhotoUpload: () => actions.requestPhotoUpload(ID, 'front'),
+    requestSpinUpload: () =>
+        actions.requestSpinUpload(ID, null, [{ set: 'desktop', frame: 1 }]),
     publishItemAction: () => actions.publishItemAction(ID, INPUT),
     saveItemAction: () => actions.saveItemAction(ID, INPUT),
     setItemSoldAction: () => actions.setItemSoldAction(ID, true),
@@ -82,6 +89,7 @@ describe('сценарий 8: без роли — отказ', () => {
             expect(fn).not.toHaveBeenCalled();
         }
         expect(signUpload).not.toHaveBeenCalled();
+        expect(signUploads).not.toHaveBeenCalled();
         expect(revalidatePath).not.toHaveBeenCalled();
     });
 
@@ -337,5 +345,164 @@ describe('задача 38: ссылки на публикации', () => {
         }
         expect(service.publishItem).not.toHaveBeenCalled();
         expect(service.updateItem).not.toHaveBeenCalled();
+    });
+});
+
+/**
+ * Съёмка 360° (задача 39, п. 3, сценарии 6 и 11). Ссылки на загрузку —
+ * пачками, только владельцу и только в папку этой вещи; имена файлов
+ * выбирает сервер. Клиент называет лишь набор и номер кадра.
+ */
+describe('задача 39: ссылки на загрузку съёмки', () => {
+    const OWN = `shop/${ID}/360-a1b2c3`;
+    const frames = (count: number, set = 'desktop') =>
+        Array.from({ length: count }, (_, i) => ({ set, frame: i + 1 }));
+
+    it('сценарий 11: без роли — FORBIDDEN, ссылок нет', async () => {
+        viewerIsAdmin.mockResolvedValue(false);
+
+        await expect(
+            actions.requestSpinUpload(ID, OWN, frames(3))
+        ).resolves.toEqual({ ok: false, code: 'FORBIDDEN' });
+        expect(signUploads).not.toHaveBeenCalled();
+    });
+
+    it('первая пачка: папку заводит сервер — своя, внутри папки вещи', async () => {
+        const result = await actions.requestSpinUpload(ID, null, [
+            { set: 'desktop', frame: 1 },
+            { set: 'mobile', frame: 12 },
+        ]);
+
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+        expect(result.folder).toMatch(new RegExp(`^shop/${ID}/360-[a-z0-9]+$`));
+        expect(result.tickets).toEqual([
+            {
+                set: 'desktop',
+                frame: 1,
+                path: `${result.folder}/desktop/001.webp`,
+                token: `tok:${result.folder}/desktop/001.webp`,
+            },
+            {
+                set: 'mobile',
+                frame: 12,
+                path: `${result.folder}/mobile/012.webp`,
+                token: `tok:${result.folder}/mobile/012.webp`,
+            },
+        ]);
+        expect(signUploads).toHaveBeenCalledTimes(1);
+    });
+
+    it('две первые пачки — две разные папки: каждая загрузка своя', async () => {
+        const a = await actions.requestSpinUpload(ID, null, frames(1));
+        const b = await actions.requestSpinUpload(ID, null, frames(1));
+        expect(a.ok && b.ok && a.folder !== b.folder).toBe(true);
+    });
+
+    it('следующие пачки — в ту же папку, одним вызовом на пачку', async () => {
+        const result = await actions.requestSpinUpload(ID, OWN, frames(30));
+
+        expect(result).toMatchObject({ ok: true, folder: OWN });
+        expect(signUploads).toHaveBeenCalledTimes(1);
+        expect(signUploads.mock.calls[0]![0]).toHaveLength(30);
+    });
+
+    it.each([
+        ['чужая вещь', 'shop/11111111-2222-4333-8444-555555555555/360-a1'],
+        ['не того вида', `shop/${ID}/photos`],
+        ['общая папка сида', 'sequence'],
+        ['выход из папки', `shop/${ID}/360-a1/../../woman`],
+    ])('сценарий 6: папка — %s → INVALID, ссылок нет', async (_, folder) => {
+        await expect(
+            actions.requestSpinUpload(ID, folder, frames(1))
+        ).resolves.toEqual({ ok: false, code: 'INVALID' });
+        expect(signUploads).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [
+            'неверный id',
+            () => actions.requestSpinUpload('../x', null, frames(1)),
+        ],
+        ['пустая пачка', () => actions.requestSpinUpload(ID, null, [])],
+        [
+            'чужой набор',
+            () =>
+                actions.requestSpinUpload(ID, null, [
+                    { set: 'retina', frame: 1 } as never,
+                ]),
+        ],
+        [
+            'кадр 0',
+            () =>
+                actions.requestSpinUpload(ID, null, [
+                    { set: 'desktop', frame: 0 },
+                ]),
+        ],
+        [
+            'кадр 361',
+            () =>
+                actions.requestSpinUpload(ID, null, [
+                    { set: 'desktop', frame: 361 },
+                ]),
+        ],
+        [
+            'кадр не целый',
+            () =>
+                actions.requestSpinUpload(ID, null, [
+                    { set: 'desktop', frame: 1.5 },
+                ]),
+        ],
+        [
+            'один файл дважды',
+            () =>
+                actions.requestSpinUpload(ID, null, [
+                    { set: 'desktop', frame: 1 },
+                    { set: 'desktop', frame: 1 },
+                ]),
+        ],
+        [
+            'пачка больше предела',
+            () => actions.requestSpinUpload(ID, null, frames(91, 'tablet')),
+        ],
+    ])('%s — INVALID, ссылок нет', async (_, call) => {
+        await expect(call()).resolves.toEqual({ ok: false, code: 'INVALID' });
+        expect(signUploads).not.toHaveBeenCalled();
+    });
+
+    it('хранилище не выдало ссылки — INTERNAL', async () => {
+        signUploads.mockRejectedValueOnce(new Error('storage down'));
+        vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+
+        await expect(
+            actions.requestSpinUpload(ID, OWN, frames(2))
+        ).resolves.toEqual({ ok: false, code: 'INTERNAL' });
+    });
+
+    it('съёмка уходит в сервис из формы: папка и число кадров', async () => {
+        await actions.publishItemAction(ID, {
+            ...INPUT,
+            spin: { folder: OWN, frames: 12 },
+        });
+
+        const [, , , data] = service.publishItem.mock.calls[0]! as unknown[];
+        expect(data).toMatchObject({ spin: { folder: OWN, frames: 12 } });
+    });
+
+    it('без съёмки — spin: null', async () => {
+        await actions.saveItemAction(ID, INPUT);
+
+        const [, , , data] = service.updateItem.mock.calls[0]! as unknown[];
+        expect(data).toMatchObject({ spin: null });
+    });
+
+    it('съёмка не того вида в аргументах — INVALID, запись не идёт', async () => {
+        const result = await actions.publishItemAction(ID, {
+            ...INPUT,
+            spin: { folder: OWN, frames: 'много' },
+        });
+
+        expect(result).toMatchObject({ ok: false, code: 'INVALID' });
+        expect(service.publishItem).not.toHaveBeenCalled();
     });
 });

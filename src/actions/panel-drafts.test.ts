@@ -31,7 +31,9 @@ vi.mock('@/lib/item-storage', () => ({
         pathOf: () => null,
         remove: vi.fn(),
         removeFolder: vi.fn(),
+        list: vi.fn(async () => []),
         signUpload: vi.fn(),
+        signUploads: vi.fn(),
     }),
 }));
 vi.mock('@/lib/prisma', () => ({ prisma: {} }));

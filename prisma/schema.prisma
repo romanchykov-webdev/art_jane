@@ -1,7 +1,6 @@
 generator client {
-  provider   = "prisma-client-js"
-  output     = "../src/generated/prisma"
-
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
@@ -43,77 +42,76 @@ enum SocialNetwork {
 // 2. БИЗНЕС-МОДЕЛИ 
 // ==========================================
 model Product {
-  id                 String        @id @default(uuid())
-  title              String
-  slug               String        @unique
-  description        String        @db.Text
-  price              Int           
-  
-  status             ProductStatus @default(AVAILABLE)
+  id          String @id @default(uuid())
+  title       String
+  slug        String @unique
+  description String @db.Text
+  price       Int
+
+  status ProductStatus @default(AVAILABLE)
 
   // время, до которого действует бронь.
   // NULL = товар не забронирован (AVAILABLE или SOLD).
-  reservedUntil      DateTime?
+  reservedUntil DateTime?
 
-  thumbnailFront     String
-  thumbnailBack      String
+  thumbnailFront String
+  thumbnailBack  String
 
-  size               String
-  materials          String?
-  
+  size      String
+  materials String?
+
   // Съёмка 360° (задача 35): пустая папка и 0 кадров — съёмки нет, на
   // странице вещи только две фотографии. Новая вещь из панели получает
   // их до задачи 38.
-  sequenceFolder     String        
-  sequenceFrameCount Int           @default(174)
+  sequenceFolder     String
+  sequenceFrameCount Int    @default(174)
 
-  categoryId         String
-  category           Category      @relation(fields: [categoryId], references: [id])
-  
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id])
+
   // orderId            String?
   // order              Order?        @relation(fields: [orderId], references: [id])
   // для истории заказа
-  orderItems         OrderItem[]
+  orderItems OrderItem[]
 
   // СВЯЗИ ДЛЯ КОРЗИНЫ И ИЗБРАННОГО
-  favorites          Favorite[]
-  cartItems          CartItem[]
+  favorites Favorite[]
+  cartItems CartItem[]
 
   // Ссылки на публикации о вещи (задача 38): строка «В соцсетях».
-  socialLinks        ProductSocialLink[]
+  socialLinks ProductSocialLink[]
 
-  createdAt          DateTime      @default(now())
-  updatedAt          DateTime      @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // Дата выхода (задача 36): покупатель видит вещь, только когда
   // `publishedAt <= now` (`src/lib/released.ts`). Будущая — вещь отложена:
   // для покупателя её нет, в панели — «Запланированные». Витрина ставит
   // новое сверху по этой дате.
-  publishedAt        DateTime      @default(now())
+  publishedAt DateTime @default(now())
 
   @@index([categoryId])
   @@index([status])
   @@index([slug])
-
   // композитный индекс под воркер автоматического снятия брони.
   // Запрос вида: WHERE status = 'RESERVED' AND reservedUntil < now()
   @@index([status, reservedUntil])
 }
 
 model Order {
-  id               String      @id @default(uuid())
+  id String @id @default(uuid())
 
   // Номер для людей: `JA-260929-041` — дата создания по Риму и порядковый
   // за день (задача 31, `src/lib/order-number.ts`). Выдаётся в транзакции
   // оформления через `OrderNumberCounter`.
-  number           String      @unique
+  number String @unique
 
-  status           OrderStatus @default(PENDING)
-  
+  status OrderStatus @default(PENDING)
+
   // Данные для гостя
-  customerEmail    String?
-  customerName     String?
-  customerPhone    String?     
+  customerEmail String?
+  customerName  String?
+  customerPhone String?
 
   // Данные для доставки
   shippingCountry    String?
@@ -121,30 +119,30 @@ model Order {
   shippingPostalCode String? // Почтовый индекс
   shippingStreet     String? // Улица, номер дома, квартира
   shippingState      String? // Область, регион
-  
+
   // Гость по куке — для консистентности с Favorite/CartItem
-  guestId          String?     // чтобы привязать заказ к гостевой сессии
+  guestId     String? // чтобы привязать заказ к гостевой сессии
   // Снимок суммы на момент заказа (цена товара может измениться)
-  totalAmount      Int         @default(0)  // в минорных единицах (центы)
+  totalAmount Int     @default(0) // в минорных единицах (центы)
 
   // Связь с авторизованным пользователем
-  userId           String?
-  user             User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
 
-  stripeSessionId  String?     @unique
-  
+  stripeSessionId String? @unique
+
   // items            Product[]
   // СТАЛО: Заказ теперь ссылается на строки чека, а не напрямую на товары
-  items            OrderItem[]
+  items OrderItem[]
 
-  expiresAt        DateTime?   
+  expiresAt DateTime?
 
-  createdAt        DateTime    @default(now())
-  updatedAt        DateTime    @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([stripeSessionId])
   @@index([userId]) //Индекс для быстрого поиска заказов юзера
-  @@index([guestId])          // + NEW
+  @@index([guestId]) // + NEW
   @@index([status, expiresAt]) // + NEW: для крона, чистящего протухшие PENDING-заказы
 }
 
@@ -159,17 +157,17 @@ model OrderNumberCounter {
 
 // история заказов 
 model OrderItem {
-  id           String   @id @default(uuid())
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // 1. Связь с заказом (Если удалят заказ, удалятся и его строки)
-  orderId      String
-  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   // 2. Связь с товаром (Навсегда сохраняет факт участия товара в чеке)
-  productId    String
-  product      Product  @relation(fields: [productId], references: [id])
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
 
   // 3. Финансовый и визуальный "Снимок" на момент нажатия кнопки Оплатить
   priceAtOrder Int
@@ -186,29 +184,29 @@ model OrderItem {
 // xact-версия жила бы только внутри одной транзакции — тогда как защищать надо
 // в том числе вызов Stripe, который длится десятки секунд.
 model CheckoutLock {
-  userId    String   @id
+  userId String @id
 
   // Владелец лока. Без сверки token при DELETE процесс, чей лок протух по TTL
   // и был перехвачен следующим запросом, снял бы чужой АКТИВНЫЙ лок.
-  token     String
+  token String
 
   expiresAt DateTime
 
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Category {
-  id          String    @id @default(uuid())
-  name        String    @unique 
-  slug        String    @unique 
-  
-  products    Product[] 
+  id   String @id @default(uuid())
+  name String @unique
+  slug String @unique
+
+  products Product[]
   // Черновики (задача 37): удаление категории их не держит — у
   // черновика она становится пустой (`onDelete: SetNull`).
-  drafts      Draft[]
+  drafts   Draft[]
 
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 // Черновик вещи (задача 37, лист `b42`): своя таблица, а не статус вещи —
@@ -220,20 +218,20 @@ model Category {
 // переход: в одной транзакции создаётся вещь с этим id, черновик
 // удаляется.
 model Draft {
-  id             String    @id
-  title          String?
-  description    String?   @db.Text
+  id          String  @id
+  title       String?
+  description String? @db.Text
   // В центах, как у вещи.
-  price          Int?
-  size           String?
-  materials      String?
+  price       Int?
+  size        String?
+  materials   String?
 
-  categoryId     String?
-  category       Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  categoryId   String?
+  category     Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   // Новая категория, заведённая строкой списка формы (решение владельца
   // 23 декабря): сама категория создаётся при публикации, как у новой
   // вещи, — до неё на витрине не висит пустая категория.
-  categoryName   String?
+  categoryName String?
 
   // Публичные адреса фото из папки этого черновика, как у вещи.
   thumbnailFront String?
@@ -242,10 +240,16 @@ model Draft {
   // Ссылки на публикации (задача 38): `[{ network, url }]` в порядке
   // добавления — как их ввели, неверные тоже (черновик сохраняется в любом
   // виде). При публикации проверяются и переносятся в `ProductSocialLink`.
-  socialLinks    Json      @default("[]")
+  socialLinks Json @default("[]")
 
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  // Съёмка 360° (задача 39): только загруженная целиком — как у вещи,
+  // папка `shop/<id>/360-<хвост>` и число кадров; пустая папка — съёмки
+  // нет. При публикации переносится на вещь.
+  sequenceFolder     String @default("")
+  sequenceFrameCount Int    @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([categoryId])
   @@index([createdAt])
@@ -268,7 +272,7 @@ model ProductSocialLink {
 }
 
 model SiteSettings {
-  id                     String   @id @default("global") 
+  id                     String   @id @default("global")
   heroSequenceFolder     String   @default("sequence")
   heroSequenceFrameCount Int      @default(174)
   updatedAt              DateTime @updatedAt
@@ -283,19 +287,18 @@ model Favorite {
   createdAt DateTime @default(now())
 
   productId String
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   // Может принадлежать пользователю
-  userId    String?
-  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   // ИЛИ гостю (по куке)
-  guestId   String?
+  guestId String?
 
   // Защита от дублей: один юзер/гость может лайкнуть товар только один раз
   @@unique([productId, userId])
   @@unique([productId, guestId])
-  
   @@index([guestId])
   @@index([userId])
 }
@@ -304,19 +307,18 @@ model CartItem {
   id        String   @id @default(uuid())
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  
-  productId String
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 
-  userId    String?
-  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  guestId   String?
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  guestId String?
 
   // Защита от дублей в корзине
   @@unique([productId, userId])
   @@unique([productId, guestId])
-
   @@index([guestId])
   @@index([userId])
 }
@@ -326,43 +328,43 @@ model CartItem {
 // ==========================================
 
 model User {
-  id            String    @id @default(uuid())
+  id            String  @id @default(uuid())
   name          String
-  email         String    @unique
-  emailVerified Boolean   @default(false)
+  email         String  @unique
+  emailVerified Boolean @default(false)
   image         String?
 
   // Роль (задача 34): покупатель по умолчанию. Панель читает её из базы
   // на каждый запрос (`src/lib/admin.ts`), поэтому снятая роль действует
   // сразу. better-auth про поле не знает и задать его при регистрации не
   // даёт.
-  role          UserRole  @default(CUSTOMER)
+  role UserRole @default(CUSTOMER)
 
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  sessions      Session[]
-  accounts      Account[]
+  sessions Session[]
+  accounts Account[]
 
-  phone         String?   
+  phone      String?
   // Данные для доставки
-  firstName     String?   
-  lastName      String?
-  country       String?
-  city          String?
-  postalCode    String?
-  street        String?
-  state         String?
-  
+  firstName  String?
+  lastName   String?
+  country    String?
+  city       String?
+  postalCode String?
+  street     String?
+  state      String?
+
   //Связи с e-commerce таблицами
-  favorites     Favorite[]
-  cartItems     CartItem[]
-  
+  favorites Favorite[]
+  cartItems CartItem[]
+
   //История заказов пользователя
-  orders        Order[]
+  orders Order[]
 
   //Мьютекс оформления заказа (см. model CheckoutLock)
-  checkoutLock  CheckoutLock?
+  checkoutLock CheckoutLock?
 
   @@map("user")
 }

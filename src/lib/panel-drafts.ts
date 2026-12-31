@@ -4,11 +4,13 @@ import { centsToEuroInput, parseEuros } from './euro-price';
 import {
     emptyItemForm,
     ITEM_LIMITS,
+    spinShape,
     type CategoryChoice,
     type ItemErrors,
     type ItemFormValues,
 } from './panel-item-form';
 import { parseDraftLinks, type SocialLinkRow } from './social-links';
+import { hasThreeSixty, type SpinValue } from './three-sixty';
 
 /**
  * Черновики (задача 37, лист `b42`): проверка того, что сохраняется
@@ -36,6 +38,11 @@ export interface ParsedDraft {
      * адрес проверяется при публикации.
      */
     links: SocialLinkRow[];
+    /**
+     * Съёмка 360° (задача 39, п. 6) — только загруженная целиком: папку и
+     * файлы проверяет сервис. `null` — без съёмки.
+     */
+    spin: SpinValue | null;
 }
 
 /** Черновик для карточки раздела (`b42`). */
@@ -66,6 +73,9 @@ export interface DraftRecord {
     thumbnailBack: string | null;
     /** Поле JSON `Draft.socialLinks`: `[{ network, url }]`. */
     socialLinks?: unknown;
+    /** Съёмка 360° черновика (задача 39): пустая папка — нет. */
+    sequenceFolder?: string;
+    sequenceFrameCount?: number;
 }
 
 const shape = z.object({
@@ -84,6 +94,7 @@ const shape = z.object({
     description: z.string(),
     // Проверяет `parseDraftLinks`: только размер, не адрес.
     links: z.unknown().optional(),
+    spin: spinShape,
 });
 
 /** Пустое — `null`; длиннее предела — ошибка у поля. */
@@ -156,6 +167,7 @@ export function parseDraftInput(
             materials: materials.value,
             description: description.value,
             links: links.links,
+            spin: values.spin,
         },
     };
 }
@@ -226,5 +238,11 @@ export function draftToForm(draft: DraftRecord): ItemFormValues {
             const links = parseDraftLinks(draft.socialLinks);
             return links.ok ? links.links : [];
         })(),
+        spin: spinOf(draft.sequenceFolder ?? '', draft.sequenceFrameCount ?? 0),
     };
+}
+
+/** Папка и число кадров из базы — в съёмку формы; пустая папка — нет. */
+export function spinOf(folder: string, frames: number): SpinValue | null {
+    return hasThreeSixty(folder, frames) ? { folder, frames } : null;
 }

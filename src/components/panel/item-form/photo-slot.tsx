@@ -67,6 +67,9 @@ export function PhotoSlot({
                 uploading && 'cursor-progress'
             )}
         >
+            {/* HEIC и HEIF в `accept` нарочно, как у съёмки: фото в них не
+                берётся (`photoProblem`, отказ `heic`), но без них окно выбора
+                спрятало бы снимки с iPhone, и владелец не узнал бы почему. */}
             <input
                 id={inputId}
                 type="file"

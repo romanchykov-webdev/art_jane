@@ -53,6 +53,7 @@ export default defineConfig({
                 /panel-schedule\.spec\.ts$/,
                 /panel-drafts\.spec\.ts$/,
                 /panel-social\.spec\.ts$/,
+                /panel-spin\.spec\.ts$/,
             ],
         },
         // Панель владельца (задача 34) — со своим владельцем `e2e-…` и
@@ -97,6 +98,14 @@ export default defineConfig({
             name: 'panel-social',
             testMatch: /panel-social\.spec\.ts$/,
             use: { ...devices['Desktop Chrome'], ...clientIp(10) },
+            dependencies: ['setup'],
+        },
+        // Съёмка 360° (задача 39) — свой владелец `e2e-…`, после `setup` по
+        // той же причине.
+        {
+            name: 'panel-spin',
+            testMatch: /panel-spin\.spec\.ts$/,
+            use: { ...devices['Desktop Chrome'], ...clientIp(11) },
             dependencies: ['setup'],
         },
         {

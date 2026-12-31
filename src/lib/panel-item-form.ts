@@ -7,6 +7,7 @@ import {
     type LinkError,
     type SocialLinkRow,
 } from './social-links';
+import type { SpinValue } from './three-sixty';
 
 /**
  * Форма вещи панели (задача 35, лист `b41`): поля, список готовности и
@@ -49,10 +50,18 @@ export interface ItemFormValues {
      * готовности не входит.
      */
     links: SocialLinkRow[];
+    /**
+     * «Вращение 360°» (задача 39, `b41`): только **загруженная целиком**
+     * съёмка — папка и число кадров; `null` — съёмки нет. Выбранная, но
+     * не догруженная живёт в узле (`spin-node.ts`) и сюда не попадает:
+     * черновик хранит только целую. Шаг необязательный: в список
+     * готовности не входит.
+     */
+    spin: SpinValue | null;
 }
 
-/** Поля с одной ошибкой; у ссылок ошибка — по строкам. */
-export type ItemField = Exclude<keyof ItemFormValues, 'links'>;
+/** Поля с одной ошибкой; у ссылок и съёмки ошибок у поля нет. */
+export type ItemField = Exclude<keyof ItemFormValues, 'links' | 'spin'>;
 
 /** Строки списка готовности `b41` — в порядке листа. */
 export const READINESS = [
@@ -83,6 +92,11 @@ export interface ParsedItem {
     publishedAt: Date | null;
     /** Проверенные ссылки на публикации, в порядке формы, без хвостов. */
     links: SocialLinkRow[];
+    /**
+     * Съёмка 360° — как прислала форма: папку, число кадров и файлы в
+     * хранилище проверяет сервис (задача 39, п. 4). `null` — съёмки нет.
+     */
+    spin: SpinValue | null;
 }
 
 export type ItemErrorCode =
@@ -119,6 +133,7 @@ export function emptyItemForm(): ItemFormValues {
         publish: 'now',
         releaseAt: '',
         links: [],
+        spin: null,
     };
 }
 
@@ -189,6 +204,16 @@ export function releaseProblem(
     return at.getTime() <= now.getTime() ? 'past' : null;
 }
 
+/**
+ * Съёмка в аргументах экшена: папка и целое число кадров или `null`. Нет
+ * поля — «съёмки нет». Чья папка и есть ли файлы — проверяет сервис.
+ */
+export const spinShape = z
+    .object({ folder: z.string().max(200), frames: z.number().int() })
+    .nullable()
+    .optional()
+    .transform(value => value ?? null);
+
 const shape = z.object({
     front: z.string().nullable(),
     back: z.string().nullable(),
@@ -207,6 +232,7 @@ const shape = z.object({
     releaseAt: z.string().default(''),
     // Проверяет `parseSocialLinks` — та же функция, что в форме.
     links: z.unknown().optional(),
+    spin: spinShape,
 });
 
 function text(
@@ -295,6 +321,7 @@ export function parseItemInput(
             description: description.value,
             publishedAt,
             links: links.links,
+            spin: values.spin,
         },
     };
 }

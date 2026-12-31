@@ -348,10 +348,10 @@ test.describe('владелец', () => {
     }) => {
         await gotoSettled(page, '/ru/panel/items/new');
         await expect(
-            page.getByRole('heading', { name: '4. Эта вещь в соцсетях' })
+            page.getByRole('heading', { name: '5. Эта вещь в соцсетях' })
         ).toBeVisible();
         await expect(
-            page.getByRole('heading', { name: '5. Публикация' })
+            page.getByRole('heading', { name: '6. Публикация' })
         ).toBeVisible();
         await expect(page.getByTestId('add-link')).toBeVisible();
         await expect(

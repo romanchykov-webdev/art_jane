@@ -21,6 +21,9 @@ import {
 } from '@/lib/panel-item-service';
 import { prisma } from '@/lib/prisma';
 import { isReleased } from '@/lib/released';
+import { spinOf } from '@/lib/panel-drafts';
+import { itemStorage } from '@/lib/item-storage';
+import { spinBytes } from '@/lib/panel-item-service';
 import { utcToRomeWall } from '@/lib/rome-time';
 import { displayUrl } from '@/lib/social-links';
 
@@ -58,11 +61,14 @@ export default async function EditItemPage({ params }: Props) {
     if (!item) notFound();
 
     const now = new Date();
-    const [info, options, links, origin] = await Promise.all([
+    const spin = spinOf(item.sequenceFolder, item.sequenceFrameCount);
+    const [info, options, links, origin, bytes] = await Promise.all([
         loadItemState(prisma, id, now),
         loadFormOptions(prisma),
         loadItemLinks(prisma, id),
         requestOrigin(),
+        // Вес съёмки — для строки «Съёмка на месте: …, … МБ» (задача 39).
+        spin ? spinBytes(itemStorage(), spin.folder) : null,
     ]);
     if (!info) notFound();
     // Отложенная (задача 36): в форме — «Отложить до даты» с её датой по Риму.
@@ -111,7 +117,9 @@ export default async function EditItemPage({ params }: Props) {
                         network: link.network,
                         url: displayUrl(link.url),
                     })),
+                    spin,
                 }}
+                spinBytes={bytes}
                 options={options}
             />
         </ItemPage>

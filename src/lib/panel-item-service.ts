@@ -5,6 +5,14 @@ import type { CategoryChoice, ParsedItem } from './panel-item-form';
 import { itemState, type PanelItemState } from './panel-items';
 import { toSlug, withSuffix } from './slug';
 import type { SocialLinkRow } from './social-links';
+import {
+    frameName,
+    isOwnSpinFolder,
+    SPIN_MAX_FRAMES,
+    SPIN_MIN_FRAMES,
+    SPIN_SETS,
+    type SpinValue,
+} from './three-sixty';
 
 /**
  * Запись вещи из формы панели (задача 35, лист `b41`) — без экрана и без
@@ -20,8 +28,13 @@ export interface ItemStorage {
     /** Путь в бакете по публичному адресу; адрес не отсюда — `null`. */
     pathOf(url: string): string | null;
     remove(paths: string[]): Promise<void>;
-    /** Удаляет все файлы папки (`shop/<id>`). */
+    /** Удаляет папку целиком, со вложенными (`shop/<id>`, папка съёмки). */
     removeFolder(folder: string): Promise<void>;
+    /**
+     * Файлы папки — одним уровнем, без вложенных папок (задача 39): так
+     * сервер проверяет, что съёмка лежит целиком.
+     */
+    list(folder: string): Promise<{ name: string; size: number }[]>;
 }
 
 /** Сессии оплаты Stripe: «Продана» обрывает идущую оплату. */
@@ -36,8 +49,14 @@ export interface CheckoutSessions {
 type Fail<C extends string> = { ok: false; code: C };
 export type ItemResult<C extends string> = { ok: true; slug: string } | Fail<C>;
 
-export type PublishCode = 'EXISTS' | 'BAD_PHOTO' | 'NO_CATEGORY';
-export type UpdateCode = 'NOT_FOUND' | 'BAD_PHOTO' | 'NO_CATEGORY';
+/**
+ * Отказы съёмки 360° (задача 39, п. 4): `BAD_SPIN` — папка не этой вещи
+ * или не того вида, кадров не 12–360; `SPIN_MISSING` — в хранилище не все
+ * `3 × N` файлов.
+ */
+export type SpinCode = 'BAD_SPIN' | 'SPIN_MISSING';
+export type PublishCode = 'EXISTS' | 'BAD_PHOTO' | 'NO_CATEGORY' | SpinCode;
+export type UpdateCode = 'NOT_FOUND' | 'BAD_PHOTO' | 'NO_CATEGORY' | SpinCode;
 
 /**
  * Перенос в будущее, пока вещь оплачивают (задача 36, решение владельца
@@ -159,6 +178,89 @@ export async function replaceSocialLinks(
     });
 }
 
+/** Съёмка, как она лежит в базе: пустая папка — нет. */
+export interface StoredSpin {
+    folder: string;
+    frames: number;
+}
+
+/**
+ * Съёмка из формы → что записать (задача 39, п. 4). Принимается:
+ *
+ * - «съёмки нет» — папка пустая, кадров 0;
+ * - нынешняя съёмка записи **без изменений** — в том числе общая
+ *   `sequence` сида — без похода в хранилище;
+ * - своя папка этой вещи того вида, что выдаёт сервер, кадров 12–360, и
+ *   в хранилище лежат все `3 × N` файлов `001…N`.
+ *
+ * Иначе отказ — и ничего не записывается: проверка идёт до записи.
+ */
+export async function resolveSpin(
+    storage: ItemStorage,
+    id: string,
+    spin: SpinValue | null,
+    current: StoredSpin | null
+): Promise<{ ok: true; spin: StoredSpin } | { ok: false; code: SpinCode }> {
+    if (spin === null) return { ok: true, spin: { folder: '', frames: 0 } };
+    if (
+        current &&
+        current.folder !== '' &&
+        spin.folder === current.folder &&
+        spin.frames === current.frames
+    ) {
+        return { ok: true, spin: current };
+    }
+    if (
+        !Number.isInteger(spin.frames) ||
+        spin.frames < SPIN_MIN_FRAMES ||
+        spin.frames > SPIN_MAX_FRAMES ||
+        !isOwnSpinFolder(id, spin.folder)
+    ) {
+        return { ok: false, code: 'BAD_SPIN' };
+    }
+
+    const lists = await Promise.all(
+        SPIN_SETS.map(set => storage.list(`${spin.folder}/${set}`))
+    );
+    const complete = lists.every(files => {
+        const names = new Set(files.map(file => file.name));
+        for (let frame = 1; frame <= spin.frames; frame++) {
+            if (!names.has(frameName(frame))) return false;
+        }
+        return true;
+    });
+    if (!complete) return { ok: false, code: 'SPIN_MISSING' };
+    return { ok: true, spin: { folder: spin.folder, frames: spin.frames } };
+}
+
+/**
+ * Папка съёмки, которую запись перестала держать: своя и заменённая или
+ * убранная. Общую `sequence` сида и чужое не трогаем никогда.
+ */
+export function droppedSpinFolder(
+    id: string,
+    before: string,
+    after: string
+): string | null {
+    return before !== after && isOwnSpinFolder(id, before) ? before : null;
+}
+
+/** Вес съёмки — сумма трёх наборов; хранилище не ответило — `null`. */
+export async function spinBytes(
+    storage: ItemStorage,
+    folder: string
+): Promise<number | null> {
+    try {
+        const lists = await Promise.all(
+            SPIN_SETS.map(set => storage.list(`${folder}/${set}`))
+        );
+        return lists.flat().reduce((sum, file) => sum + file.size, 0);
+    } catch (error) {
+        console.error(`[PANEL_STORAGE] вес съёмки ${folder}:`, error);
+        return null;
+    }
+}
+
 /** Удаление файлов — после записи и без отказа: файл-сирота не беда. */
 export async function quietly(label: string, run: () => Promise<void>) {
     try {
@@ -172,8 +274,8 @@ export async function quietly(label: string, run: () => Promise<void>) {
  * Новая вещь (сценарий 1): сразу или с датой выхода (задача 36). Фото —
  * только что загруженные в папку этой вещи. Адрес на витрине строится из
  * названия здесь и больше не меняется (задача 19) — у отложенной он есть
- * уже сейчас, до даты выхода по нему «Страницы нет». Съёмки 360° пока
- * нет: папка кадров пустая, кадров 0 (до задачи 38).
+ * уже сейчас, до даты выхода по нему «Страницы нет». Съёмка 360° — своя
+ * папка этой вещи, проверенная в хранилище, или никакой (задача 39).
  */
 export async function publishItem(
     db: PrismaClient,
@@ -191,6 +293,9 @@ export async function publishItem(
         select: { id: true },
     });
     if (existing) return { ok: false, code: 'EXISTS' };
+
+    const spin = await resolveSpin(storage, id, data.spin, null);
+    if (!spin.ok) return spin;
 
     try {
         return await retryOnClash(() =>
@@ -212,8 +317,8 @@ export async function publishItem(
                         categoryId,
                         thumbnailFront: storage.publicUrl(data.front),
                         thumbnailBack: storage.publicUrl(data.back),
-                        sequenceFolder: '',
-                        sequenceFrameCount: 0,
+                        sequenceFolder: spin.spin.folder,
+                        sequenceFrameCount: spin.spin.frames,
                         publishedAt: data.publishedAt ?? now,
                     },
                 });
@@ -243,6 +348,10 @@ export async function publishItem(
  * Пока вещь оплачивают (заказ `PENDING`, срок не вышел), перенос в
  * будущее запрещён — `PAYING`. Проверка и запись — под блокировкой строки
  * вещи (`FOR UPDATE`), как в оформлении: заказ не заведётся между ними.
+ *
+ * **Съёмка 360°** (задача 39, п. 4–5) проверяется до записи
+ * (`resolveSpin`); после записи своя прежняя папка удаляется, если её
+ * заменили или убрали. Общая `sequence` сида не удаляется никогда.
  */
 export async function updateItem(
     db: PrismaClient,
@@ -253,7 +362,13 @@ export async function updateItem(
 ): Promise<UpdateResult> {
     const current = await db.product.findUnique({
         where: { id },
-        select: { slug: true, thumbnailFront: true, thumbnailBack: true },
+        select: {
+            slug: true,
+            thumbnailFront: true,
+            thumbnailBack: true,
+            sequenceFolder: true,
+            sequenceFrameCount: true,
+        },
     });
     if (!current) return { ok: false, code: 'NOT_FOUND' };
 
@@ -267,16 +382,35 @@ export async function updateItem(
     const back = photo(data.back, current.thumbnailBack);
     if (!front || !back) return { ok: false, code: 'BAD_PHOTO' };
 
+    const spin = await resolveSpin(storage, id, data.spin, {
+        folder: current.sequenceFolder,
+        frames: current.sequenceFrameCount,
+    });
+    if (!spin.ok) return spin;
+    /** Папка съёмки в базе перед записью — её и удаляем, если сменилась. */
+    let spinBefore = current.sequenceFolder;
+
     const result = await retryOnClash(() =>
         db.$transaction(async (tx): Promise<UpdateResult> => {
             const locked = await tx.$queryRaw<{ id: string }[]>`
                 SELECT id FROM "Product" WHERE id = ${id} FOR UPDATE
             `;
             if (locked.length === 0) return { ok: false, code: 'NOT_FOUND' };
-            const { publishedAt: was } = await tx.product.findUniqueOrThrow({
-                where: { id },
-                select: { publishedAt: true },
-            });
+            const { publishedAt: was, sequenceFolder: spinWas } =
+                await tx.product.findUniqueOrThrow({
+                    where: { id },
+                    select: { publishedAt: true, sequenceFolder: true },
+                });
+            // Съёмку поменяли в другой вкладке, пока шла проверка: «без
+            // изменений» относилось к прежней — не пишем поверх.
+            if (
+                spinWas !== current.sequenceFolder &&
+                spin.spin.folder === current.sequenceFolder &&
+                spin.spin.folder !== ''
+            ) {
+                return { ok: false, code: 'BAD_SPIN' };
+            }
+            spinBefore = spinWas;
 
             const later = data.publishedAt;
             if (later && later.getTime() > now.getTime()) {
@@ -307,6 +441,8 @@ export async function updateItem(
                     categoryId,
                     thumbnailFront: front,
                     thumbnailBack: back,
+                    sequenceFolder: spin.spin.folder,
+                    sequenceFrameCount: spin.spin.frames,
                     publishedAt,
                 },
             });
@@ -325,6 +461,12 @@ export async function updateItem(
         .filter(path => isOwnPhotoPath(id, path));
     if (replaced.length > 0) {
         await quietly(`замена фото ${id}`, () => storage.remove(replaced));
+    }
+    const droppedSpin = droppedSpinFolder(id, spinBefore, spin.spin.folder);
+    if (droppedSpin) {
+        await quietly(`замена съёмки ${id}`, () =>
+            storage.removeFolder(droppedSpin)
+        );
     }
     return result;
 }
@@ -483,7 +625,9 @@ export async function setItemSold(
 /**
  * «Удалить вещь» (сценарий 7). Нельзя, если вещь есть хоть в одном
  * заказе, даже отменённом: на ней держится чек. Иначе вещь уходит из
- * корзин и избранного (каскад схемы), а папка вещи — из хранилища.
+ * корзин и избранного (каскад схемы), а папка вещи — из хранилища
+ * целиком, со съёмкой 360° (задача 39). Общая `sequence` сида лежит вне
+ * папки вещи и остаётся.
  */
 export async function deleteItem(
     db: PrismaClient,
@@ -627,6 +771,8 @@ export async function loadItemForEdit(db: PrismaClient, id: string) {
             thumbnailFront: true,
             thumbnailBack: true,
             publishedAt: true,
+            sequenceFolder: true,
+            sequenceFrameCount: true,
         },
     });
 }

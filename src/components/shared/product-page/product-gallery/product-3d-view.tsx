@@ -13,6 +13,7 @@ import {
 } from '@/lib/supabase-paths';
 
 interface Product3DViewProps {
+    /** Папка съёмки: `sequence` сида или своя папка вещи (задача 39). */
     folderName: StorageFolder;
     frameCount: number;
     isActive: boolean;

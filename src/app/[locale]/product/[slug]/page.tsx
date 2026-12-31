@@ -9,7 +9,6 @@ import { prisma } from '@/lib/prisma';
 import { getSimilarProducts } from '@/lib/similar-products';
 import { findStorefrontProduct } from '@/lib/storefront-queries';
 import { hasThreeSixty } from '@/lib/three-sixty';
-import { StorageFolder } from '@/lib/supabase-paths';
 
 /**
  * На каждый запрос, без кеша (задача 36, п. 4): у отложенной вещи до даты
@@ -79,7 +78,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                         product.sequenceFolder,
                         product.sequenceFrameCount
                     )}
-                    sequenceFolder={product.sequenceFolder as StorageFolder}
+                    sequenceFolder={product.sequenceFolder}
                     sequenceFrameCount={product.sequenceFrameCount}
                 />
 

@@ -4,13 +4,17 @@ import { isOwnPhotoPath, itemFolder } from './item-photos';
 import type { DraftCard, ParsedDraft } from './panel-drafts';
 import type { ParsedItem } from './panel-item-form';
 import {
+    droppedSpinFolder,
     freeProductSlug,
     isUniqueClash,
     quietly,
     replaceSocialLinks,
     resolveCategory,
+    resolveSpin,
     retryOnClash,
     type ItemStorage,
+    type SpinCode,
+    type StoredSpin,
     type Tx,
 } from './panel-item-service';
 
@@ -29,11 +33,18 @@ type Fail<C extends string> = { ok: false; code: C };
  * - `GONE` — черновика уже нет: его опубликовали или удалили в другой
  *   вкладке;
  * - `BAD_PHOTO` — фото не из папки этого черновика;
- * - `NO_CATEGORY` — выбранной категории больше нет.
+ * - `NO_CATEGORY` — выбранной категории больше нет;
+ * - `BAD_SPIN`, `SPIN_MISSING` — съёмка 360° не этой папки, не того вида
+ *   или лежит не целиком (задача 39).
  */
-export type SaveDraftCode = 'EXISTS' | 'GONE' | 'BAD_PHOTO' | 'NO_CATEGORY';
+export type SaveDraftCode =
+    | 'EXISTS'
+    | 'GONE'
+    | 'BAD_PHOTO'
+    | 'NO_CATEGORY'
+    | SpinCode;
 export type SaveDraftResult = { ok: true } | Fail<SaveDraftCode>;
-export type PublishDraftCode = 'GONE' | 'BAD_PHOTO' | 'NO_CATEGORY';
+export type PublishDraftCode = 'GONE' | 'BAD_PHOTO' | 'NO_CATEGORY' | SpinCode;
 export type PublishDraftResult =
     | { ok: true; slug: string }
     | Fail<PublishDraftCode>;
@@ -78,6 +89,33 @@ function droppedPhotos(
         .filter(path => isOwnPhotoPath(id, path));
 }
 
+/** Съёмка черновика сейчас — до записи, без блокировки. */
+async function draftSpin(
+    db: PrismaClient,
+    id: string
+): Promise<StoredSpin | null> {
+    const row = await db.draft.findUnique({
+        where: { id },
+        select: { sequenceFolder: true, sequenceFrameCount: true },
+    });
+    return row
+        ? { folder: row.sequenceFolder, frames: row.sequenceFrameCount }
+        : null;
+}
+
+/**
+ * Съёмку черновика поменяли в другой вкладке, пока шла проверка: «без
+ * изменений» относилось к прежней папке — такую запись не делаем.
+ */
+function spinRaced(
+    checked: StoredSpin | null,
+    locked: string,
+    resolved: StoredSpin
+): boolean {
+    const before = checked?.folder ?? '';
+    return locked !== before && resolved.folder === before && before !== '';
+}
+
 /**
  * Категория черновика: из нынешних — связью; новая — именем, сама
  * категория заводится при публикации (решение владельца 23 декабря), если
@@ -114,6 +152,10 @@ async function draftCategory(
  *
  * Запись — под блокировкой строки черновика: два сохранения подряд не
  * перепутают, какие фото удалять.
+ *
+ * **Съёмка 360°** (задача 39, п. 6): только загруженная целиком — форма
+ * присылает её или `null`; папка и файлы проверяются до записи, как у
+ * вещи. Заменённая или убранная своя папка удаляется после записи.
  */
 export async function saveDraft(
     db: PrismaClient,
@@ -122,12 +164,17 @@ export async function saveDraft(
     data: ParsedDraft,
     mode: DraftSaveMode
 ): Promise<SaveDraftResult> {
+    const checked = await draftSpin(db, id);
+    const spin = await resolveSpin(storage, id, data.spin, checked);
+    if (!spin.ok) return spin;
+
     const result = await db
         .$transaction(
             async (
                 tx
             ): Promise<
-                Fail<SaveDraftCode> | { ok: true; dropped: string[] }
+                | Fail<SaveDraftCode>
+                | { ok: true; dropped: string[]; droppedSpin: string | null }
             > => {
                 const published = await tx.product.findUnique({
                     where: { id },
@@ -144,14 +191,19 @@ export async function saveDraft(
                     {
                         thumbnailFront: string | null;
                         thumbnailBack: string | null;
+                        sequenceFolder: string;
                     }[]
                 >`
-                SELECT "thumbnailFront", "thumbnailBack" FROM "Draft"
-                WHERE id = ${id} FOR UPDATE
+                SELECT "thumbnailFront", "thumbnailBack", "sequenceFolder"
+                FROM "Draft" WHERE id = ${id} FOR UPDATE
             `;
                 const current = locked[0] ?? null;
                 if (!current && mode === 'draft')
                     return { ok: false, code: 'GONE' };
+                const spinWas = current?.sequenceFolder ?? '';
+                if (spinRaced(checked, spinWas, spin.spin)) {
+                    return { ok: false, code: 'BAD_SPIN' };
+                }
 
                 const front = draftPhoto(
                     storage,
@@ -185,6 +237,8 @@ export async function saveDraft(
                     thumbnailBack: back,
                     // Как ввели, неверные тоже (задача 38, решение 5 декабря).
                     socialLinks: data.links.map(link => ({ ...link })),
+                    sequenceFolder: spin.spin.folder,
+                    sequenceFrameCount: spin.spin.frames,
                 };
                 if (current) {
                     await tx.draft.update({ where: { id }, data: fields });
@@ -202,13 +256,20 @@ export async function saveDraft(
                               [front, back]
                           )
                         : [],
+                    droppedSpin: droppedSpinFolder(
+                        id,
+                        spinWas,
+                        spin.spin.folder
+                    ),
                 };
             }
         )
         .catch(error => {
             // Тот же id завели параллельно (двойное нажатие в форме новой
             // вещи) — черновик уже есть, это и было нужно.
-            if (isUniqueClash(error)) return { ok: true as const, dropped: [] };
+            if (isUniqueClash(error)) {
+                return { ok: true as const, dropped: [], droppedSpin: null };
+            }
             throw error;
         });
 
@@ -216,6 +277,12 @@ export async function saveDraft(
     if (result.dropped.length > 0) {
         await quietly(`фото черновика ${id}`, () =>
             storage.remove(result.dropped)
+        );
+    }
+    const { droppedSpin } = result;
+    if (droppedSpin) {
+        await quietly(`съёмка черновика ${id}`, () =>
+            storage.removeFolder(droppedSpin)
         );
     }
     return { ok: true };
@@ -233,6 +300,10 @@ export async function saveDraft(
  *
  * Вторая вкладка или повторный вызов ждёт блокировку, а после неё
  * черновика уже нет — `GONE`, вторая вещь не создаётся.
+ *
+ * Съёмка 360° переносится на вещь (задача 39, п. 6): та, что в черновике,
+ * — без повторного похода в хранилище; новая из формы — с той же
+ * проверкой, что у вещи. Заменённая папка черновика удаляется после.
  */
 export async function publishDraft(
     db: PrismaClient,
@@ -241,9 +312,19 @@ export async function publishDraft(
     data: ParsedItem,
     now: Date = new Date()
 ): Promise<PublishDraftResult> {
+    const checked = await draftSpin(db, id);
+    if (!checked) return { ok: false, code: 'GONE' };
+    const spin = await resolveSpin(storage, id, data.spin, checked);
+    if (!spin.ok) return spin;
+
     let result:
         | Fail<PublishDraftCode>
-        | { ok: true; slug: string; dropped: string[] };
+        | {
+              ok: true;
+              slug: string;
+              dropped: string[];
+              droppedSpin: string | null;
+          };
     try {
         result = await retryOnClash(() =>
             db.$transaction(async tx => {
@@ -251,13 +332,17 @@ export async function publishDraft(
                     {
                         thumbnailFront: string | null;
                         thumbnailBack: string | null;
+                        sequenceFolder: string;
                     }[]
                 >`
-                    SELECT "thumbnailFront", "thumbnailBack" FROM "Draft"
-                    WHERE id = ${id} FOR UPDATE
+                    SELECT "thumbnailFront", "thumbnailBack", "sequenceFolder"
+                    FROM "Draft" WHERE id = ${id} FOR UPDATE
                 `;
                 const current = locked[0];
                 if (!current) return { ok: false, code: 'GONE' } as const;
+                if (spinRaced(checked, current.sequenceFolder, spin.spin)) {
+                    return { ok: false, code: 'BAD_SPIN' } as const;
+                }
 
                 const front = draftPhoto(
                     storage,
@@ -293,8 +378,8 @@ export async function publishDraft(
                         categoryId,
                         thumbnailFront: front,
                         thumbnailBack: back,
-                        sequenceFolder: '',
-                        sequenceFrameCount: 0,
+                        sequenceFolder: spin.spin.folder,
+                        sequenceFrameCount: spin.spin.frames,
                         publishedAt: data.publishedAt ?? now,
                     },
                 });
@@ -311,6 +396,11 @@ export async function publishDraft(
                         [current.thumbnailFront, current.thumbnailBack],
                         [front, back]
                     ),
+                    droppedSpin: droppedSpinFolder(
+                        id,
+                        current.sequenceFolder,
+                        spin.spin.folder
+                    ),
                 } as const;
             })
         );
@@ -321,9 +411,14 @@ export async function publishDraft(
     }
 
     if (!result.ok) return result;
-    const { dropped, slug } = result;
+    const { dropped, droppedSpin, slug } = result;
     if (dropped.length > 0) {
         await quietly(`фото черновика ${id}`, () => storage.remove(dropped));
+    }
+    if (droppedSpin) {
+        await quietly(`съёмка черновика ${id}`, () =>
+            storage.removeFolder(droppedSpin)
+        );
     }
     return { ok: true, slug };
 }
@@ -334,7 +429,8 @@ export async function publishDraft(
  *
  * **Порядок — сначала запись, потом файлы.** Запись удаляется одним
  * запросом: черновик либо есть целиком, либо его нет. Папка `shop/<id>/`
- * чистится после и без отказа: если хранилище упало, файлы остаются
+ * — со съёмкой 360°, со вложенными (задача 39) — чистится после и без
+ * отказа: если хранилище упало, файлы остаются
  * сиротами (уборка — чек-лист запуска), но полуживого черновика без фото
  * в разделе нет. Обратный порядок при сбое базы оставил бы именно его.
  *
@@ -394,6 +490,8 @@ export async function loadDraftForEdit(db: PrismaClient, id: string) {
             thumbnailFront: true,
             thumbnailBack: true,
             socialLinks: true,
+            sequenceFolder: true,
+            sequenceFrameCount: true,
             updatedAt: true,
         },
     });

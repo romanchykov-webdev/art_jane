@@ -57,6 +57,7 @@ function fakeStorage(fail = false) {
             if (fail) throw new Error('хранилище недоступно');
             folders.push(folder);
         },
+        list: async () => [],
     };
     return { storage, removed, folders };
 }
@@ -81,6 +82,7 @@ function draft(over: Partial<ParsedDraft> = {}): ParsedDraft {
         materials: null,
         description: null,
         links: [],
+        spin: null,
         ...over,
     };
 }
@@ -97,6 +99,7 @@ function full(id: string, over: Partial<ParsedItem> = {}): ParsedItem {
         description: 'Черновик для теста.',
         publishedAt: null,
         links: [],
+        spin: null,
         ...over,
     };
 }

@@ -26,6 +26,7 @@ const FULL: ItemFormValues = {
     publish: 'now',
     releaseAt: '',
     links: [],
+    spin: null,
 };
 
 describe('сценарий 2: список готовности', () => {
@@ -100,6 +101,7 @@ describe('проверка на сервере', () => {
                 description: 'Ручная роспись акрилом.',
                 publishedAt: null,
                 links: [],
+                spin: null,
             },
         });
     });
@@ -345,5 +347,44 @@ describe('доводка задачи 38: свежее с сервера пов�
             kind: 'existing',
             id: 'cat-9',
         });
+    });
+});
+
+/**
+ * Съёмка 360° (задача 39, п. 1 и 4): шаг необязательный — в список
+ * готовности не входит; на сервер форма шлёт «папка + число кадров» или
+ * «съёмки нет», и это доходит до сервиса как есть — папку и файлы
+ * проверяет он (`panel-spin.db.test.ts`).
+ */
+describe('задача 39: съёмка 360°', () => {
+    const SPIN = { folder: 'shop/id/360-a1', frames: 12 };
+
+    it('новая форма — без съёмки', () => {
+        expect(emptyItemForm().spin).toBeNull();
+    });
+
+    it('без съёмки вещь готова: шаг необязательный', () => {
+        expect(missingFields({ ...FULL, spin: null })).toEqual([]);
+    });
+
+    it('съёмка уходит в сервис папкой и числом кадров', () => {
+        const parsed = parseItemInput({ ...FULL, spin: SPIN });
+        expect(parsed.ok && parsed.data.spin).toEqual(SPIN);
+    });
+
+    it('без поля spin (старый клиент) — «съёмки нет»', () => {
+        const old: Partial<ItemFormValues> = { ...FULL };
+        delete old.spin;
+        const parsed = parseItemInput(old);
+        expect(parsed.ok && parsed.data.spin).toBeNull();
+    });
+
+    it.each([
+        ['кадры строкой', { folder: 'shop/id/360-a1', frames: '12' }],
+        ['кадры дробью', { folder: 'shop/id/360-a1', frames: 12.5 }],
+        ['без папки', { frames: 12 }],
+        ['не объект', 'shop/id/360-a1'],
+    ])('%s — отказ разбора', (_, spin) => {
+        expect(parseItemInput({ ...FULL, spin }).ok).toBe(false);
     });
 });
