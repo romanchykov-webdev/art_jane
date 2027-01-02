@@ -161,11 +161,13 @@ export default async function AboutPage() {
                         translation={t('story.uniqueTranslation')}
                     />
                     {/* Крупная фраза RushZone — одна на всю страницу: без
-                        букв с акцентами, их в шрифте нет. */}
+                        букв с акцентами, их в шрифте нет. `lang="it"` —
+                        для чтеца; в Shantell Sans его не уводит
+                        `display-rushzone` (исключение, задача 46). */}
                     <figure className="m-0 flex flex-col gap-3.5 py-2">
                         <blockquote
                             lang="it"
-                            className="m-0 font-jane text-[50px] leading-[1.04] tracking-[0.03em] text-balance text-t-1 uppercase max-lg:text-[40px] max-sm:text-[30px]"
+                            className="display-rushzone m-0 font-jane text-[50px] leading-[1.04] tracking-[0.03em] text-balance text-t-1 uppercase max-lg:text-[40px] max-sm:text-[30px]"
                         >
                             {t.rich('story.pull', {
                                 accent: chunks => (

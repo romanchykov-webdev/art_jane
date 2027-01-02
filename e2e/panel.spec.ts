@@ -483,6 +483,31 @@ test.describe('владелец', () => {
         await expect(search).toBeFocused();
     });
 
+    // Задача 46, сценарии 6 и 9: значения `b40` (досверка главного окна,
+    // задача 45). Высота строк на борде — `normal`.
+    test('задача 46: логотип, разделы, цена — высота строки normal; «Добавить вещь» — отступы 20', async ({
+        page,
+    }) => {
+        await page.goto('/ru/panel');
+
+        await expect(
+            page.locator('header').getByText('Jane Art', { exact: true }),
+            'логотип'
+        ).toHaveCSS('line-height', 'normal');
+        await expect(
+            page.getByTestId('panel-nav-items'),
+            'раздел шапки'
+        ).toHaveCSS('line-height', 'normal');
+        await expect(
+            card(section(page, categoryName), titles.plain).getByText(/€/),
+            'цена на карточке'
+        ).toHaveCSS('line-height', 'normal');
+
+        const add = page.getByRole('link', { name: 'Добавить вещь' }).first();
+        await expect(add).toHaveCSS('padding-left', '20px');
+        await expect(add).toHaveCSS('padding-right', '20px');
+    });
+
     test('снимки для сверки с b40 и b43', async ({ page }) => {
         test.skip(!shotsEnabled(), 'только с E2E_SHOTS');
         for (const width of STOREFRONT_WIDTHS) {

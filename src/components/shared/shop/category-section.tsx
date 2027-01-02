@@ -142,7 +142,7 @@ export function CategorySection({
 
     return (
         <section id={categorySlug} className="w-full scroll-mt-24 pt-16">
-            <h2 className="relative mb-7 inline-block font-jane text-lg tracking-[0.06em] text-t-1 uppercase sm:text-xl lg:text-2xl">
+            <h2 className="relative mb-7 inline-block font-jane text-lg leading-[normal] font-bold tracking-[0.06em] text-t-1 uppercase sm:text-xl lg:text-2xl">
                 {categoryName}
                 <UnitsCounter
                     data-testid="section-count"

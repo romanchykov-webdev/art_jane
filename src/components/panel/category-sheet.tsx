@@ -218,7 +218,7 @@ export function CategorySheet({ categories }: Props) {
             </SheetTrigger>
             <SheetContent className="flex flex-col gap-0 overflow-y-auto sm:max-w-140 max-sm:p-4.5">
                 <SheetHeader className="flex-row items-center gap-3 space-y-0 border-b border-well-line pr-12 pb-4 text-left">
-                    <SheetTitle className="font-jane text-[17px] font-normal tracking-[0.06em] text-t-1 uppercase">
+                    <SheetTitle className="font-jane text-[17px] font-black tracking-[0.06em] text-t-1 uppercase">
                         {t('title')}
                     </SheetTitle>
                     <span

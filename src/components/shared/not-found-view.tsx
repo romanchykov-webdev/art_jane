@@ -32,7 +32,7 @@ export async function NotFoundView({ variant }: { variant: 'page' | 'item' }) {
                 />
 
                 <div className="flex flex-col items-center gap-4">
-                    <h1 className="font-jane text-[25px] tracking-[0.05em] text-t-1 uppercase sm:text-[34px]">
+                    <h1 className="font-jane text-[25px] leading-[normal] tracking-[0.05em] text-t-1 uppercase sm:text-[34px]">
                         {t(`${variant}.title`)}
                     </h1>
                     <p className="max-w-[34ch] text-[14.5px] leading-[1.65] text-t-2">

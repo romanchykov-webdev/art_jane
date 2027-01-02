@@ -394,6 +394,19 @@ test.describe('владелец', () => {
         await seedDrafts();
     });
 
+    // Задача 46, сценарий 9: плашка «Лицо» на фото черновика — как
+    // `.dr-half-tag` на `b42`: снаружи скругление карточки (18), у фото 10.
+    test('задача 46: плашка «Лицо» — скругление 18 снаружи, 10 у фото', async ({
+        page,
+    }) => {
+        await gotoSettled(page, '/ru/panel/drafts');
+        const tag = card(page, drafts.named).getByText('Лицо', {
+            exact: true,
+        });
+        await expect(tag).toHaveCSS('border-top-left-radius', '18px');
+        await expect(tag).toHaveCSS('border-bottom-right-radius', '10px');
+    });
+
     test('чужой, опубликованный или кривой id черновика — «Страницы нет»', async ({
         page,
     }) => {

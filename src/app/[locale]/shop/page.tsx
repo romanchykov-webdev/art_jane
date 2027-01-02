@@ -62,7 +62,7 @@ export default async function ShopPage({
             </div>
 
             <div className="mb-10 text-center">
-                <h1 className="mb-3.5 font-jane text-[25px] tracking-[0.08em] text-t-1 uppercase sm:text-[30px] lg:text-[40px]">
+                <h1 className="mb-3.5 font-jane text-[25px] leading-[normal] tracking-[0.08em] text-t-1 uppercase sm:text-[30px] lg:text-[40px]">
                     {t('title')}
                 </h1>
                 <p className="mx-auto max-w-[56ch] text-sm leading-[1.65] text-t-2 sm:text-[15px]">

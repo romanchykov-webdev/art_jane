@@ -109,7 +109,7 @@ export function DraftCard({
                             {t('noPrice')}
                         </span>
                     ) : (
-                        <span className="num text-[19px] font-bold whitespace-nowrap text-t-1 max-sm:self-end">
+                        <span className="num text-[19px] leading-[normal] font-bold whitespace-nowrap text-t-1 max-sm:self-end">
                             {format.number(draft.price / 100, {
                                 style: 'currency',
                                 currency: 'EUR',
@@ -191,7 +191,7 @@ function HalfPhoto({
                             className="object-cover"
                         />
                     </span>
-                    <span className="absolute top-0 left-0 z-2 inline-flex h-5.5 items-center rounded-tl-xl rounded-br-md bg-[color-mix(in_srgb,var(--t-1)_82%,transparent)] px-2.25 text-[10px] font-bold tracking-widest text-sub-base uppercase">
+                    <span className="absolute top-0 left-0 z-2 inline-flex h-5.5 items-center rounded-tl-2xl rounded-br-lg bg-[color-mix(in_srgb,var(--t-1)_82%,transparent)] px-2.25 text-[10px] font-bold tracking-widest text-sub-base uppercase">
                         {front ? t('front') : t('back')}
                     </span>
                     <span className="relative ml-[50%] max-w-[20ch] text-[12.5px] leading-normal">

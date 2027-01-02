@@ -39,7 +39,7 @@ export async function SiteFooter() {
                             <span className="font-jane text-xl leading-none text-t-1 uppercase sm:text-[22px]">
                                 Jane Art
                             </span>
-                            <span className="text-[12.5px] text-t-3">
+                            <span className="text-[12.5px] leading-[normal] text-t-3">
                                 {t('slogan')}
                             </span>
                         </div>

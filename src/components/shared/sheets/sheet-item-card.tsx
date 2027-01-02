@@ -39,14 +39,14 @@ export function SheetItemCard({
     const [isImageLoading, setIsImageLoading] = useState(true);
 
     return (
-        <Row className="niche flex gap-3.5 rounded-2xl p-2.5">
+        <Row className="niche flex gap-3.5 rounded-xl p-2.5">
             <Link
                 href={`/product/${item.slug}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 tabIndex={-1}
                 aria-hidden="true"
-                className="relative block h-23 w-17 flex-none overflow-hidden rounded-xl bg-well sm:h-28 sm:w-21"
+                className="relative block h-23 w-17 flex-none overflow-hidden rounded-lg bg-well sm:h-28 sm:w-21"
             >
                 <Image
                     src={item.thumbnailFront}
@@ -71,13 +71,13 @@ export function SheetItemCard({
                     {item.title}
                 </Link>
                 {item.size && (
-                    <p className="mt-1.5 text-[12.5px] text-t-3">
+                    <p className="mt-1.5 text-[12.5px] leading-[normal] text-t-3">
                         {t('size', { size: item.size })}
                     </p>
                 )}
 
                 <div className="mt-auto flex items-center justify-between gap-2.5 pt-2.5 max-sm:flex-wrap">
-                    <span className="num text-base font-semibold text-t-1">
+                    <span className="num text-base leading-[normal] font-semibold text-t-1">
                         {format.number(item.price / 100, {
                             style: 'currency',
                             currency: 'EUR',

@@ -770,6 +770,23 @@ test.describe('дата выхода', () => {
 // ─── «Править категории» ───────────────────────────────────────────────
 
 test.describe('«Править категории»', () => {
+    // Задача 46, сценарий 1: заголовок шторки — вес 900, как у всех
+    // заголовков `font-jane` на борде.
+    for (const width of [1440, 390]) {
+        test(`задача 46: заголовок шторки — вес 900 — ${width}`, async ({
+            page,
+        }) => {
+            await page.setViewportSize({
+                width,
+                height: width < 640 ? 844 : 900,
+            });
+            const sheet = await openCategorySheet(page);
+            await expect(
+                sheet.getByRole('heading', { name: 'Категории' })
+            ).toHaveCSS('font-weight', '900');
+        });
+    }
+
     test('сценарий 7: вещь появилась между открытием шторки и «Сохранить» — отказ, ничего не изменено', async ({
         page,
     }) => {

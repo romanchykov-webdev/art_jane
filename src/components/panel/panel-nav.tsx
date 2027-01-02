@@ -57,7 +57,7 @@ export function PanelNav({
                     aria-current={section.on ? 'page' : undefined}
                     data-testid={`panel-nav-${section.key}`}
                     className={cn(
-                        'relative inline-flex flex-none items-center gap-1.75 px-px py-1.75 text-[12.5px] tracking-[0.1em] uppercase transition-colors duration-150 outline-none focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-acc',
+                        'relative inline-flex flex-none items-center gap-1.75 px-px py-1.75 text-[12.5px] leading-[normal] tracking-[0.1em] uppercase transition-colors duration-150 outline-none focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-acc',
                         section.on
                             ? 'font-semibold text-t-1 after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-xs after:bg-acc'
                             : 'text-t-3 hover:text-t-2'
