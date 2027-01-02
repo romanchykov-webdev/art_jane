@@ -169,6 +169,17 @@
     --font-display: var(--font-shantell), 'Arial Narrow', Impact, sans-serif;
 }
 
+/* Исключение из правила выше (решение владельца 31 декабря): итальянская
+   фраза, набранная RushZone, как на борде, — её выбирали без букв с
+   акцентами. Сейчас одна: «Qui ogni capo racconta la tua storia personale.»
+   на «О художнице» (`b49`). Стоит после `:lang(it)` — та же
+   специфичность, побеждает порядком. */
+.display-rushzone {
+    --font-display:
+        var(--font-rushzone), var(--font-shantell), 'Arial Narrow', Impact,
+        sans-serif;
+}
+
 /* ================================================================
    ТОКЕНЫ — тёмная тема. Не инверсия: тёмный тинт со светлой кромкой.
    ================================================================ */
@@ -616,8 +627,12 @@ body:has([data-panel-shell]) [data-site-chrome] {
         gap: 8px;
     }
 
+    /* Высота строки — `normal`, как у `.ds-label` на борде: без неё
+       подпись брала межстрочное 1,5 от страницы и выходила на 4 px выше
+       (задача 46). */
     .ds-label {
         font-size: 14px;
+        line-height: normal;
         color: var(--t-2);
     }
 

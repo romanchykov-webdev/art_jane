@@ -39,7 +39,7 @@ export default async function ProfilePage({
             <div className="mx-auto max-w-5xl">
                 <LogoGoHome
                     classNameWrapper="mb-8 md:mb-12"
-                    classNameLogo="flex-1 items-center justify-center max-md:[&>span]:text-2xl"
+                    classNameLogo="flex-1 items-center justify-center [&>span]:tracking-[0.14em] max-md:[&>span]:text-2xl"
                 />
 
                 <ProfileHeader

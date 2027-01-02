@@ -1267,6 +1267,67 @@ test('сценарий 7: на 390 плавающие кнопки не закр
     }
 });
 
+/*
+ * Задача 46 — доведено до борда `b35`, `b36`: сценарии 3, 5 и 6 задания.
+ * Остальные сценарии задачи — `board-fit.spec.ts` и спеки панели.
+ */
+test.describe('задача 46: профиль как на борде', () => {
+    for (const width of [1440, 390]) {
+        test(`сценарий 5: «Выйти» — вес 900; логотип — разрядка 0,14em — ${width}`, async ({
+            page,
+        }) => {
+            await setWidth(page, width);
+            await setShop({ favorites: [], cart: [] });
+            await openProfile(page);
+
+            await expect(page.getByRole('button', { name: 'Выйти' })).toHaveCSS(
+                'font-weight',
+                '900'
+            );
+            const logo = page.getByText('Jane Art', { exact: true }).first();
+            const size = parseFloat(
+                await logo.evaluate(el => getComputedStyle(el).fontSize)
+            );
+            await expect(logo).toHaveCSS(
+                'letter-spacing',
+                `${Math.round(size * 0.14 * 100) / 100}px`
+            );
+        });
+    }
+
+    test('сценарии 3 и 6: строка вкладки — скругление 14, фото 10; цена и размер — высота строки normal', async ({
+        page,
+    }) => {
+        await setShop({ favorites: ['first'], cart: ['second'] });
+        await openProfile(page);
+
+        for (const [name, item] of [
+            ['Избранное', 'first'],
+            ['Корзина', 'second'],
+        ] as const) {
+            await tab(page, name).click();
+            const panel = page.getByRole('tabpanel');
+            const card = row(panel, item).locator('.niche').first();
+            await expect(card, `${name}: строка`).toHaveCSS(
+                'border-top-left-radius',
+                '14px'
+            );
+            await expect(
+                card.locator('a[aria-hidden="true"]'),
+                `${name}: фото`
+            ).toHaveCSS('border-top-left-radius', '10px');
+            await expect(card.getByText(/€/), `${name}: цена`).toHaveCSS(
+                'line-height',
+                'normal'
+            );
+            await expect(
+                card.getByText(/^Размер/),
+                `${name}: размер`
+            ).toHaveCSS('line-height', 'normal');
+        }
+    });
+});
+
 test('сценарий 8: на странице один <main>', async ({ page }) => {
     await setShop({ favorites: [], cart: [] });
     await openProfile(page);

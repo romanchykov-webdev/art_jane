@@ -123,7 +123,7 @@ export function PanelCard({
                             {t('size', { size: item.size })}
                         </p>
                     </div>
-                    <span className="num text-[19px] font-bold whitespace-nowrap text-t-1 max-sm:self-end">
+                    <span className="num text-[19px] leading-[normal] font-bold whitespace-nowrap text-t-1 max-sm:self-end">
                         {format.number(item.price / 100, {
                             style: 'currency',
                             currency: 'EUR',

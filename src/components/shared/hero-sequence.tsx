@@ -65,7 +65,7 @@ export const HeroSequence = ({ folderName, frameCount }: HeroSequenceProps) => {
                         isLoaded ? 'opacity-100' : 'opacity-0'
                     }`}
                 >
-                    <h1 className="absolute bottom-8 md:bottom-12 left-0 right-0 z-20 text-2xl md:text-4xl lg:text-6xl text-center text-zinc-500 tracking-[0.16em] text-shadow-[0_3px_12px_rgb(0_0_0/0.12)] font-jane">
+                    <h1 className="absolute bottom-8 md:bottom-12 left-0 right-0 z-20 text-[19px] md:text-[29px] lg:text-[42px] leading-[normal] text-center text-t-3 tracking-[0.16em] text-shadow-[0_3px_12px_rgb(0_0_0/0.12)] font-jane">
                         {t('slogan')}
                     </h1>
                 </div>

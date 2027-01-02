@@ -573,6 +573,8 @@ function AddItemLink({ variant }: { variant: 'default' | 'outline' }) {
             href="/panel/items/new"
             className={cn(
                 buttonVariants({ variant }),
+                // Отступы 20, как на `b40` (у `.ds-btn` — 22).
+                'px-5',
                 variant === 'outline' && 'hover:text-t-1'
             )}
         >

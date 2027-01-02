@@ -37,7 +37,7 @@ export default async function PanelLayout({
             <div data-panel-shell className="flex grow flex-col">
                 <header className="mx-auto w-full max-w-screen-2xl px-4 pt-7 md:px-8 lg:px-12">
                     <div className="flex items-center gap-4.5 max-lg:flex-wrap max-lg:gap-3">
-                        <span className="font-jane text-[21px] tracking-[0.14em] text-t-1 uppercase">
+                        <span className="font-jane text-[21px] leading-[normal] tracking-[0.14em] text-t-1 uppercase">
                             Jane Art
                         </span>
                         <span className="inline-flex h-5.5 items-center rounded-pill border border-acc/32 bg-acc/15 px-2.25 text-[10px] font-bold tracking-[0.12em] text-acc-text uppercase">

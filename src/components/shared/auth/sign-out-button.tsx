@@ -39,7 +39,7 @@ export function SignOutButton({ className }: { className?: string }) {
             variant="destructive"
             onClick={handleSignOut}
             className={cn(
-                'border border-danger-line px-6 font-jane text-[13px] tracking-[0.08em] uppercase',
+                'border border-danger-line px-6 font-jane text-[13px] font-black tracking-[0.08em] uppercase',
                 className
             )}
         >

@@ -437,6 +437,39 @@ test.describe('владелец', () => {
         ).toBeVisible();
     });
 
+    // Задача 46, сценарии 6 и 9: значения `b41` (досверка главного окна,
+    // задача 45). Высота строк на борде — `normal`; значения в строках
+    // готовности — 13,5 px / 500 (`.fm-line > span:last-child`).
+    test('задача 46: заголовки шагов и подписи полей — высота строки normal; готовность — 13,5 / 500', async ({
+        page,
+    }) => {
+        await gotoSettled(page, '/ru/panel/items/new');
+
+        for (const step of ['1. Фотографии', '2. Основное', '3. Описание']) {
+            await expect(
+                form(page).getByRole('heading', { name: step, level: 3 }),
+                step
+            ).toHaveCSS('line-height', 'normal');
+        }
+        await expect(
+            form(page)
+                .locator('label.ds-label')
+                .filter({ visible: true })
+                .first(),
+            'подпись поля'
+        ).toHaveCSS('line-height', 'normal');
+
+        const rows = page.getByTestId('readiness').getByRole('listitem');
+        for (const name of ['Фотография лица', 'Название', 'Цена']) {
+            const value = rows
+                .filter({ hasText: name })
+                .locator(':scope > span')
+                .last();
+            await expect(value, name).toHaveCSS('font-size', '13.5px');
+            await expect(value, name).toHaveCSS('font-weight', '500');
+        }
+    });
+
     test('id новой вещи не меняется, когда страница перерисовывается', async ({
         page,
     }) => {
@@ -879,10 +912,13 @@ test.describe('снимки b41', () => {
                     );
                     await upload(page, 'Лицо', photo('f.png', [200, 120, 40]));
                     await upload(page, 'Спина', photo('b.png', [40, 120, 200]));
+                    // Имя строки — название и число вещей («E2E <id> 6»).
+                    // Без числа в шаблоне подошла бы и «E2E <id> new»,
+                    // которую завёл сценарий 3.
                     await chooseFromList(
                         page,
                         'Категория',
-                        new RegExp(`^${categoryName}`)
+                        new RegExp(`^${categoryName}\\s*\\d+$`)
                     );
                     await chooseFromList(page, 'Размер', /^M \(Unisex\)/);
                     await page

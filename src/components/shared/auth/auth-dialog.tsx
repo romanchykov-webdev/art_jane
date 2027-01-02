@@ -184,7 +184,7 @@ function AuthDialogWindow({ trigger }: { trigger: React.ReactNode }) {
                 {/* Поле сверху — строка «закрыть» на борде (`.au-top`):
                     заголовок не встаёт под крестик ни при какой длине. */}
                 <DialogHeader className="gap-4 space-y-0 pt-11 text-center sm:text-center">
-                    <DialogTitle className="font-jane text-[27px] uppercase leading-[1.1] tracking-[0.1em] max-sm:text-[23px]">
+                    <DialogTitle className="font-jane text-[27px] font-black uppercase leading-[1.1] tracking-[0.1em] max-sm:text-[23px]">
                         {t('title')}
                     </DialogTitle>
                     <DialogDescription className="mx-auto max-w-[34ch]">

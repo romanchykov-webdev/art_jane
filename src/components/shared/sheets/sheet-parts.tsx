@@ -31,7 +31,7 @@ export function SheetHead({ icon, title, count }: SheetHeadProps) {
             <span className="flex-none text-acc-text [&_svg]:size-5">
                 {icon}
             </span>
-            <SheetTitle className="font-jane text-lg font-normal tracking-[0.08em] uppercase sm:text-[21px]">
+            <SheetTitle className="font-jane text-lg font-black tracking-[0.08em] uppercase sm:text-[21px]">
                 {title}
             </SheetTitle>
             {count > 0 && (

@@ -923,7 +923,8 @@ function PublishDraftDialog({
     );
 }
 
-const H3 = 'mb-5 border-b border-well-line pb-2 text-base font-medium text-t-1';
+const H3 =
+    'mb-5 border-b border-well-line pb-2 text-base leading-[normal] font-medium text-t-1';
 const NOTE =
     'mt-1.75 text-[12.5px] leading-[1.5] text-t-3 [&_b]:font-semibold [&_b]:text-acc-text';
 
@@ -1088,7 +1089,7 @@ function Readiness({
                                     </span>
                                 </span>
                             ) : (
-                                <span className="text-[12.5px] font-semibold text-acc-text">
+                                <span className="text-[13.5px] font-medium text-acc-text">
                                     {key === 'front' || key === 'back'
                                         ? t('readiness.noPhoto')
                                         : t('readiness.empty')}
@@ -1113,7 +1114,7 @@ function Readiness({
                         className="flex items-center justify-between gap-3 border-b border-well-line py-2.25 text-[13.5px] text-t-2"
                     >
                         <span>{t('readiness.draft')}</span>
-                        <span className="text-[12.5px] font-semibold text-ok">
+                        <span className="text-[13.5px] font-medium text-ok">
                             {t('readiness.draftAny')}
                         </span>
                     </li>
@@ -1132,9 +1133,11 @@ function SpinRow({ node }: { node: SpinNode }) {
                 {t('spinFrames', { count: node.frames })}
             </span>
         ) : node.kind === 'off' ? (
-            <span className="text-[12.5px] text-t-3">{t('spinOff')}</span>
+            <span className="text-[13.5px] font-medium text-t-3">
+                {t('spinOff')}
+            </span>
         ) : (
-            <span className="text-[12.5px] font-semibold text-acc-text">
+            <span className="text-[13.5px] font-medium text-acc-text">
                 {node.kind === 'selected'
                     ? t('spinSelected')
                     : node.kind === 'failed'

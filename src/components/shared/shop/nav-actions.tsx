@@ -59,7 +59,7 @@ export function NavActions({ className }: { className?: string }) {
                 >
                     <Heart strokeWidth={1.5} className="w-5 h-5" />
                     {favCount > 0 && (
-                        <span className="absolute -top-2 -right-2 bg-amber-500 text-black text-[10px] font-bold w-4 h-4 flex items-center justify-center rounded-full shadow-even-sm">
+                        <span className="absolute -top-2 -right-2 bg-acc text-acc-on text-[10px] font-bold w-4 h-4 flex items-center justify-center rounded-full shadow-even-sm">
                             {favCount}
                         </span>
                     )}
